@@ -298,6 +298,15 @@ app.get('/api/admin', (req, res) => {
     }
 });
 
+// API docs (Swagger UI) and the OpenAPI spec it renders
+app.get('/api-docs', (req, res) => {
+    res.sendFile(path.join(__dirname, '../ui/api-docs.html'));
+});
+
+app.get('/api-docs/swagger.json', (req, res) => {
+    res.sendFile(path.join(__dirname, '../swagger.json'));
+});
+
 // Serve the UI on root path
 app.get('/', (req, res) => {
     res.sendFile(path.join(__dirname, '../ui/index.html'));

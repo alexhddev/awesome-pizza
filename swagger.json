@@ -1,0 +1,394 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Awesome Pizza API",
+    "version": "1.0.0",
+    "description": "REST API for the daily pizza menu and customer orders.\n\n- All data is held **in memory** and resets when the server restarts.\n- Every JSON response uses the envelope `{ success, data?, error?, message }`.\n- Seeded orders: `order-001` (RECEIVED), `order-002` (DELIVERING), `order-003` (DELIVERED).\n\nSee `TEST_PLAN.md` §5 for known defects."
+  },
+  "servers": [{ "url": "/", "description": "Same host that serves these docs (default http://localhost:3000)" }],
+  "tags": [
+    { "name": "Menu", "description": "Today's pizzas" },
+    { "name": "Orders", "description": "Create, read and update orders" },
+    { "name": "Auth", "description": "Demo routes protected by a bearer token" }
+  ],
+  "paths": {
+    "/api/daily-menu": {
+      "get": {
+        "tags": ["Menu"],
+        "summary": "Get the daily menu",
+        "operationId": "getDailyMenu",
+        "responses": {
+          "200": {
+            "description": "The menu (5 pizzas).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/SuccessEnvelope" },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": { "type": "array", "items": { "$ref": "#/components/schemas/MenuEntry" } }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "data": [
+                    {
+                      "name": "Margherita Pizza",
+                      "description": "Classic pizza with fresh tomatoes, mozzarella cheese, and basil",
+                      "imageUrl": "assets/origs/margherita.png"
+                    }
+                  ],
+                  "message": "Daily menu retrieved successfully"
+                }
+              }
+            }
+          },
+          "500": { "$ref": "#/components/responses/InternalError" }
+        }
+      }
+    },
+    "/api/orders": {
+      "post": {
+        "tags": ["Orders"],
+        "summary": "Create an order",
+        "description": "Creates an order with status `RECEIVED` and a server-generated id. Any `status` or `id` sent by the client is ignored. `sender` is trimmed.\n\nItem names are **not** checked against the menu, and quantities may be any positive number, including fractions.",
+        "operationId": "createOrder",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/OrderCreate" },
+              "example": {
+                "sender": "Alice Johnson",
+                "contents": [
+                  { "name": "Margherita Pizza", "quantity": 2 },
+                  { "name": "BBQ Chicken Pizza", "quantity": 1 }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Order created.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrderEnvelope" },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "id": "order-1732700000000-123",
+                    "sender": "Alice Johnson",
+                    "status": "RECEIVED",
+                    "contents": [
+                      { "name": "Margherita Pizza", "quantity": 2 },
+                      { "name": "BBQ Chicken Pizza", "quantity": 1 }
+                    ]
+                  },
+                  "message": "Order created successfully"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed. A malformed JSON body also returns 400, but as Express's default **HTML** error page, not this envelope.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" },
+                "examples": {
+                  "sender": { "value": { "success": false, "error": "Bad request", "message": "Order sender is required and must be a non-empty string" } },
+                  "contents": { "value": { "success": false, "error": "Bad request", "message": "Order contents are required and must be a non-empty array" } },
+                  "itemName": { "value": { "success": false, "error": "Bad request", "message": "Each order item must have a valid name" } },
+                  "itemQuantity": { "value": { "success": false, "error": "Bad request", "message": "Each order item must have a valid quantity (positive number)" } }
+                }
+              },
+              "text/html": { "schema": { "type": "string" } }
+            }
+          },
+          "500": { "$ref": "#/components/responses/InternalError" }
+        }
+      }
+    },
+    "/api/orders/{id}": {
+      "parameters": [{ "$ref": "#/components/parameters/OrderId" }],
+      "get": {
+        "tags": ["Orders"],
+        "summary": "Get an order by id",
+        "operationId": "getOrder",
+        "responses": {
+          "200": {
+            "description": "The order.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrderEnvelope" },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "id": "order-003",
+                    "sender": "Mike Johnson",
+                    "status": "DELIVERED",
+                    "contents": [{ "name": "Quattro Stagioni", "quantity": 3 }]
+                  },
+                  "message": "Order retrieved successfully"
+                }
+              }
+            }
+          },
+          "404": { "$ref": "#/components/responses/OrderNotFound" },
+          "500": { "$ref": "#/components/responses/InternalError" }
+        }
+      },
+      "put": {
+        "tags": ["Orders"],
+        "summary": "Update an order",
+        "description": "Partial update: only the fields sent are changed. An empty body `{}` is accepted and returns the order unchanged. `id` cannot be changed.\n\nThere are **no status transition rules**: any valid status can be set from any other (e.g. `DELIVERED` → `RECEIVED`).",
+        "operationId": "updateOrder",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/OrderUpdate" },
+              "examples": {
+                "status": { "summary": "Status only", "value": { "status": "DELIVERING" } },
+                "sender": { "summary": "Sender only", "value": { "sender": "John Smith" } },
+                "full": {
+                  "summary": "Full update",
+                  "value": {
+                    "sender": "John Doe",
+                    "status": "DELIVERING",
+                    "contents": [{ "name": "Pepperoni Pizza", "quantity": 2 }]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated order.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrderEnvelope" }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" },
+                "examples": {
+                  "status": { "value": { "success": false, "error": "Bad request", "message": "Status must be one of: RECEIVED, DELIVERING, DELIVERED, CANCELED" } },
+                  "sender": { "value": { "success": false, "error": "Bad request", "message": "Order sender must be a non-empty string" } },
+                  "contents": { "value": { "success": false, "error": "Bad request", "message": "Order contents must be a non-empty array" } }
+                }
+              }
+            }
+          },
+          "404": { "$ref": "#/components/responses/OrderNotFound" },
+          "500": { "$ref": "#/components/responses/InternalError" }
+        }
+      }
+    },
+    "/api/protected": {
+      "get": {
+        "tags": ["Auth"],
+        "summary": "Protected route (exact token)",
+        "description": "Accepts only the exact hardcoded token `eyJyb2xlIjoiYWRtaW4ifQ==`. The `Bearer ` prefix is case-sensitive.",
+        "operationId": "getProtected",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Access granted.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/MessageEnvelope" },
+                "example": { "success": true, "message": "Access granted to protected route" }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" },
+                "example": { "success": false, "error": "Unauthorized", "message": "Valid token required" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin": {
+      "get": {
+        "tags": ["Auth"],
+        "summary": "Admin route (role check)",
+        "description": "Base64-decodes the bearer token as JSON and allows it if `role` is `\"admin\"`. The token is **not signed**, so any client can build an admin token.\n\nKnown defect: a token that decodes to `null` returns **500** with an HTML stack trace instead of 401.",
+        "operationId": "getAdmin",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Token role is admin.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/MessageEnvelope" },
+                "example": { "success": true, "message": "Welcome, admin!" }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is not base64-encoded JSON.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" },
+                "examples": {
+                  "missing": { "value": { "success": false, "error": "Unauthorized", "message": "Token required" } },
+                  "invalid": { "value": { "success": false, "error": "Unauthorized", "message": "Invalid token format" } }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Valid token, but the role is not admin (e.g. `eyJyb2xlIjoidXNlciJ9` = `{\"role\":\"user\"}`).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" },
+                "example": { "success": false, "error": "Forbidden", "message": "Not authorised" }
+              }
+            }
+          },
+          "500": {
+            "description": "Token decodes to `null` (known defect).",
+            "content": { "text/html": { "schema": { "type": "string" } } }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Base64-encoded JSON, not a JWT. Admin: `eyJyb2xlIjoiYWRtaW4ifQ==` (`{\"role\":\"admin\"}`). User: `eyJyb2xlIjoidXNlciJ9` (`{\"role\":\"user\"}`)."
+      }
+    },
+    "parameters": {
+      "OrderId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Order id: `order-<timestamp>-<n>` for created orders, or a seeded id such as `order-001`.",
+        "schema": { "type": "string" },
+        "examples": {
+          "seededReceived": { "value": "order-001" },
+          "seededDelivering": { "value": "order-002" },
+          "seededDelivered": { "value": "order-003" }
+        }
+      }
+    },
+    "schemas": {
+      "MenuEntry": {
+        "type": "object",
+        "required": ["name", "description", "imageUrl"],
+        "properties": {
+          "name": { "type": "string", "example": "Margherita Pizza" },
+          "description": { "type": "string", "example": "Classic pizza with fresh tomatoes, mozzarella cheese, and basil" },
+          "imageUrl": { "type": "string", "description": "Path relative to the site root.", "example": "assets/origs/margherita.png" }
+        }
+      },
+      "OrderStatus": {
+        "type": "string",
+        "enum": ["RECEIVED", "DELIVERING", "DELIVERED", "CANCELED"]
+      },
+      "OrderItem": {
+        "type": "object",
+        "required": ["name", "quantity"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "description": "Non-blank. Not validated against the menu.", "example": "Margherita Pizza" },
+          "quantity": { "type": "number", "minimum": 0, "exclusiveMinimum": true, "description": "Positive number. Fractions are accepted.", "example": 2 }
+        }
+      },
+      "Order": {
+        "type": "object",
+        "required": ["id", "sender", "status", "contents"],
+        "properties": {
+          "id": { "type": "string", "example": "order-1732700000000-123" },
+          "sender": { "type": "string", "example": "Alice Johnson" },
+          "status": { "$ref": "#/components/schemas/OrderStatus" },
+          "contents": { "type": "array", "minItems": 1, "items": { "$ref": "#/components/schemas/OrderItem" } }
+        }
+      },
+      "OrderCreate": {
+        "type": "object",
+        "required": ["sender", "contents"],
+        "properties": {
+          "sender": { "type": "string", "minLength": 1, "description": "Non-blank; stored trimmed." },
+          "contents": { "type": "array", "minItems": 1, "items": { "$ref": "#/components/schemas/OrderItem" } }
+        }
+      },
+      "OrderUpdate": {
+        "type": "object",
+        "description": "All fields optional.",
+        "properties": {
+          "sender": { "type": "string", "minLength": 1, "description": "Non-blank; stored trimmed." },
+          "status": { "$ref": "#/components/schemas/OrderStatus" },
+          "contents": { "type": "array", "minItems": 1, "items": { "$ref": "#/components/schemas/OrderItem" } }
+        }
+      },
+      "MessageEnvelope": {
+        "type": "object",
+        "required": ["success", "message"],
+        "properties": {
+          "success": { "type": "boolean" },
+          "message": { "type": "string" }
+        }
+      },
+      "SuccessEnvelope": {
+        "allOf": [
+          { "$ref": "#/components/schemas/MessageEnvelope" },
+          { "type": "object", "properties": { "success": { "type": "boolean", "enum": [true] } } }
+        ]
+      },
+      "OrderEnvelope": {
+        "allOf": [
+          { "$ref": "#/components/schemas/SuccessEnvelope" },
+          { "type": "object", "properties": { "data": { "$ref": "#/components/schemas/Order" } } }
+        ]
+      },
+      "ErrorEnvelope": {
+        "type": "object",
+        "required": ["success", "error", "message"],
+        "properties": {
+          "success": { "type": "boolean", "enum": [false] },
+          "error": { "type": "string", "description": "Short HTTP label.", "example": "Bad request" },
+          "message": { "type": "string", "description": "Human-readable detail." }
+        }
+      }
+    },
+    "responses": {
+      "OrderNotFound": {
+        "description": "No order with this id.",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorEnvelope" },
+            "example": { "success": false, "error": "Not found", "message": "Order with ID 'order-999' not found" }
+          }
+        }
+      },
+      "InternalError": {
+        "description": "Unexpected server error.",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorEnvelope" },
+            "example": { "success": false, "error": "Internal server error", "message": "Failed to create order" }
+          }
+        }
+      }
+    }
+  }
+}
