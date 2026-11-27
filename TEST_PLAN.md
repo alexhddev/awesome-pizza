@@ -2,7 +2,7 @@
 
 **System under test:** Awesome Pizza web app and REST API, at `http://localhost:3000`
 **Tooling:** Playwright Test (TypeScript). `page` is used for UI tests and `request` for API tests.
-**Status:** Proposal only. No tests have been written against this plan yet.
+**Status:** Implemented. Every case in §4 and every defect in §5 has a test (see §9.2). Known defects are marked `test.fail()`.
 
 ---
 
@@ -114,7 +114,7 @@ Priority: **P1** = critical path / smoke, **P2** = important, **P3** = edge case
 | API-AUTH-04 | `/api/admin` with `{"role":"user"}` token | 403 | P1 |
 | API-AUTH-05 | `/api/admin` with no token | 401 "Token required" | P1 |
 | API-AUTH-06 | `/api/admin` with a token that is not JSON once decoded | 401 "Invalid token format" | P2 |
-| API-AUTH-07 | `/api/admin` with a token decoding to `null` (`bnVsbA==`) or `[]` | Should be 401; **suspect 500** (`payload.role` read on null) | P2 |
+| API-AUTH-07 | `/api/admin` with a token decoding to `null` (`bnVsbA==`) or `[]` | `null` should be 401; **confirmed 500** with stack trace (`payload.role` read on null). `[]` gives 403 (accepted current behaviour) | P2 |
 | API-AUTH-08 | CORS preflight `OPTIONS` on any API route | 200 with `Access-Control-Allow-*` headers | P3 |
 
 ### 4.6 UI — Menu & page load
@@ -196,11 +196,15 @@ These came from reading the code and exploring the app. Write tests that **docum
 2. **Forgeable admin token.** `/api/admin` trusts an unsigned base64 payload, so anyone can build an admin token. *(security, high; by design for a demo, but document it)*
 3. **No status transition rules.** The API allows DELIVERED → RECEIVED, CANCELED → DELIVERING, and so on. The UI only offers forward moves.
 4. **Item names not checked against the menu.** `POST` accepts `"Sushi"`. Quantities can be fractions (`1.5`) and have no upper limit.
-5. **`null` token on `/api/admin`.** A token that decodes to `null` probably causes a 500 instead of a 401 (API-AUTH-07).
+5. **`null` token on `/api/admin`.** A token that decodes to `null` causes a 500 instead of a 401 (API-AUTH-07). The 500 page is Express's default HTML and **leaks a stack trace with server file paths**.
 6. **Order ID not URL-encoded** in UI lookups. An ID containing `/`, `?` or `#` hits the wrong route.
 7. **Apostrophes in menu item names** would break the inline `onclick='…'` handlers. Not a problem with the current menu data, but the code is fragile.
 8. **Shared in-memory state.** Parallel tests that change the seeded orders will be flaky (see the isolation rule in §3).
 9. **README is out of date.** It mentions `npm run dev` and `npm run build`, which do not exist.
+10. **Low contrast in light theme.** Section headings use `--accent` `#ff6b35` on white: 2.84:1, below the WCAG AA 3:1 minimum for large text (UI-A11Y-01 light). Dark theme passes.
+11. **Keyboard focus is lost after + / − / Remove.** The menu and cart are re-rendered with `innerHTML`, so focus jumps back to the page start after every click. Ordering by keyboard still works (UI-A11Y-02) but is tedious.
+
+Status: items 1–7 and 10 are confirmed by tests marked `test.fail()`. Items 8, 9 and 11 are notes, not tests.
 
 ---
 
@@ -268,6 +272,7 @@ awesome-pizza/
         │   └── order-management.section.ts
         └── data/
             ├── constants.ts        # Statuses, menu names, API error messages, tokens
+            ├── types.ts            # Order/menu types, re-exported from model/Model.ts
             └── builders.ts         # buildOrder(), uniqueSender(), makeToken(payload)
 ```
 
@@ -302,20 +307,20 @@ awesome-pizza/
 | File | Responsibility |
 |---|---|
 | `support/fixtures.ts` | `test.extend` with `menu`, `orderForm`, `orderMgmt`, `header` (page objects) and `ordersApi` (client bound to `request`). Every spec imports `test`/`expect` from here, not from `@playwright/test`. |
-| `support/api/orders-client.ts` | `getMenu()`, `getOrder(id)`, `createOrder(body)`, `updateOrder(id, body)`, `getProtected(token?)`, `getAdmin(token?)`. Returns the raw `APIResponse` so tests can check status codes. |
-| `support/pages/menu.section.ts` | `card(name)`, `increase(name, times?)`, `decrease(name)`, `quantity(name)`, `cardNames()` |
-| `support/pages/order-form.section.ts` | `fillName()`, `cartRow(name)`, `remove(name)`, `totalItems()`, `placeOrderButton`, `placeOrder()` |
-| `support/pages/order-management.section.ts` | `lookUp(id, { viaEnter? })`, `details`, `status()`, `items()`, `markDelivering()`, `markDelivered()`, `cancel()` |
+| `support/api/orders-client.ts` | `getMenu()`, `getOrder(id)`, `createOrder(body)`, `updateOrder(id, body)`, `getProtected(token?)`, `getAdmin(token?)` return the raw `APIResponse` so tests can check status codes. Setup helpers `seedOrder(overrides?)` and `seedOrderWithStatus(status)` return the created order. |
+| `support/pages/menu.section.ts` | `card(name)`, `cardTitles`, `image(name)`, `description(name)`, `quantity(name)`, `increase(name, times?)`, `decrease(name)`, `expectImagesLoaded()` |
+| `support/pages/order-form.section.ts` | `nameInput`, `cartRows`, `cartRow(name)`, `cartRowQuantity(name)`, `emptyCartMessage`, `totalItems`, `placeOrderButton`, `fillName()`, `remove(name)`, `placeOrder()` |
+| `support/pages/order-management.section.ts` | `lookUp(id, { viaEnter? })`, `details`, `field(label)`, `statusBadge`, `itemRows`, `actionButtons`, `markDelivering()`, `markDelivered()`, `cancel()` |
 | `support/pages/header.component.ts` | `toggleTheme()`, `currentTheme()`, plus the notification toast locator |
 | `support/data/constants.ts` | `STATUSES`, `MENU_ITEMS`, `ADMIN_TOKEN`, `USER_TOKEN`, expected error messages |
 | `support/data/builders.ts` | `uniqueSender()` (timestamp-based, avoids collisions), `buildOrder(overrides)`, `makeToken(payload)` (base64 JSON) |
 
-### 9.4 Config & scripts changes (when implementation starts)
+### 9.4 Config & scripts (implemented)
 
 - `playwright.config.ts` projects:
   - `api`: `testMatch: /.*\.api\.spec\.ts/`, no browser device
   - `chromium`: `testIgnore: /.*\.api\.spec\.ts/`, Desktop Chrome
   - `mobile`: `testMatch: /responsive\.spec\.ts/`, Pixel 5
-- `package.json` scripts: `test:api` (`--project=api`), `test:ui` (`--project=chromium`), `test:smoke` (`--grep @smoke`), `test:security` (`--grep @security`), `report` (`playwright show-report`).
+- `package.json` scripts: `test:api` (`--project=api`), `test:ui` (`--project=chromium --project=mobile`), `test:smoke` (`--grep @smoke`), `test:security` (`--grep @security`), `report` (`playwright show-report`).
 - Dev dependency: `@axe-core/playwright` (for accessibility).
 - Later: `.github/workflows/playwright.yml` (see §6).

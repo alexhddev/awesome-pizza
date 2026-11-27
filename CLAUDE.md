@@ -10,17 +10,21 @@ A small pizza-ordering app (Express API + vanilla JS UI) that this repository us
 
 ```bash
 npm start                                   # run app on http://localhost:3000 (tsx api/server.ts)
-npm run test:e2e                            # all Playwright tests (Chromium)
+npm run test:e2e                            # all tests, all projects
+npm run test:api                            # API project only (no browser)
+npm run test:ui                             # browser projects (chromium + mobile)
+npm run test:smoke                          # @smoke tag; also test:security for @security
 npx playwright test tests/ui/menu.spec.ts   # one file
 npx playwright test --grep UI-MENU-03       # one case by test-plan ID
 npx playwright test --grep @smoke           # by tag
 npx playwright test --ui                    # interactive mode
-npx playwright show-report                  # open last HTML report
+npm run report                              # open last HTML report
 ```
 
 - `playwright.config.ts` starts the app through `webServer` and **reuses an already-running server on :3000** outside CI. If a stale server is running old code, stop it before testing.
 - There is no build step, no linter and no `tsconfig.json`; Playwright and `tsx` transpile TypeScript directly. To type-check test files:
-  `npx tsc --noEmit --strict --target es2022 --module nodenext --moduleResolution nodenext --skipLibCheck --lib es2022,dom <file>`
+  `npx tsc --noEmit --strict --types node --target es2022 --module nodenext --moduleResolution nodenext --skipLibCheck --lib es2022,dom <files>`
+- Projects in `playwright.config.ts`: `api` runs `*.api.spec.ts`, `mobile` (Pixel 5) runs only `responsive.spec.ts`, and `chromium` runs everything else.
 - The README mentions `npm run dev` and `npm run build`; they do not exist.
 
 ## App architecture
@@ -33,11 +37,14 @@ npx playwright show-report                  # open last HTML report
 
 ## Test conventions
 
-- Specs import `test`/`expect` from `tests/support/fixtures.ts` (not from `@playwright/test`); fixtures expose page objects (`menu`, `header`, …). Add new page objects to `tests/support/pages/` and register them there.
+- Specs import `test`/`expect` from `tests/support/fixtures.ts` (not from `@playwright/test`). Fixtures: page objects `menu`, `orderForm`, `orderMgmt`, `header` (title, theme toggle, `notification` toast) and `ordersApi` (REST client). Add new page objects to `tests/support/pages/` and register them there.
+- Order and menu types come from `tests/support/data/types.ts`, which re-exports the app's `model/Model.ts` types. Use `ordersApi.seedOrder()` / `seedOrderWithStatus()` for setup, and `uniqueSender()` / `makeToken()` from `support/data/builders.ts`.
 - Shared literals (menu names, UI messages, API paths) live in `tests/support/data/constants.ts`.
 - Test titles start with the TEST_PLAN ID; tags go in the `tag` option (`{ tag: '@smoke' }`), not the title.
 - Menu cards have no test IDs: find a card by its `h3` heading (`MenuSection.card(name)`).
 - **Isolation:** never change the seeded orders; each test that needs an order should create its own through the API.
+- The app uses 0.3 s CSS colour transitions. Before measuring colours (axe, screenshots) after a theme toggle, wait until `document.getAnimations()` are no longer running.
+- Order-details item rows render as `Name ×N`, with a space after whitespace normalization.
 - Use `page.route` to simulate API and asset failures. Use web-first assertions (and `expect.poll` for DOM properties such as image `naturalWidth`); do not use fixed sleeps.
 - Tests for the suspected defects in TEST_PLAN §5 should assert the *correct* behaviour and be marked `test.fail()`.
 
@@ -48,7 +55,7 @@ These follow the existing code. Match the surrounding file when in doubt.
 **Formatting (all `.ts`)**
 - Indentation: **4 spaces in app code** (`api/`, `model/`); **2 spaces in tests and config** (`tests/`, `playwright.config.ts`). Don't reformat a file to the other style.
 - Single quotes; use double quotes only to avoid escaping (`"Today's Menu"`). Always end statements with semicolons. Use trailing commas in multi-line literals and argument lists in test code.
-- Files are CRLF in the working copy (Windows, git autocrlf). Leave line endings alone.
+- Git normalizes line endings (autocrlf), so new files can be LF. Don't convert line endings by hand.
 - Code must pass the strict type-check command above: no implicit `any`, and type JSON bodies explicitly (`(await res.json()) as { data: MenuEntry[] }`).
 
 **Naming**
