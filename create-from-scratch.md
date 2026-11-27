@@ -561,7 +561,8 @@ Each folder has a `folder.bru` with a `seq` to fix the run order.
 
 **Conventions**
 - Every request has a `tests {}` block written with chai: `expect(res.getStatus()).to.equal(201)`.
-- Requests that create an order save its id: `script:post-response { bru.setVar("orderId", res.getBody().data.id); }`. Later requests use `{{orderId}}`.
+- Requests that create an order save its id in `script:post-response`, but only after checking it worked (`if (res.getStatus() === 201 && body && body.data) bru.setVar("orderId", body.data.id)`); otherwise the script logs the response instead of crashing. Later requests use `{{orderId}}`.
+- JSON requests set `Content-Type: application/json` explicitly. Without it, some clients (the Bruno VS Code extension, in our case) send a body the server doesn't parse, and the API answers 500 (TEST_PLAN §5.12).
 - Each folder creates its own orders, so folders can run alone. The seeded orders are only read.
 - Bruno has no "expected failure", so **Known Defects** asserts today's behaviour, with test names like `DEFECT 5.3: … (should be 400)`. When a defect is fixed, that test fails: update it to expect the correct result.
 - Tokens that are hard to type (forged admin, `null`, "not json") are stored as precomputed base64 strings.
@@ -573,7 +574,7 @@ npm i -D @usebruno/cli
 npm pkg set scripts.test:bruno="cd bruno && bru run --env local"
 
 npm start                                                        # in another terminal
-npm run test:bruno                                               # 43 requests, 82 tests
+npm run test:bruno                                               # 44 requests, 83 tests
 npm run test:bruno -- --env-var baseUrl=http://localhost:3456    # another port
 ```
 

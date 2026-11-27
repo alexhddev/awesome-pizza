@@ -212,7 +212,9 @@ These came from reading the code and exploring the app. Write tests that **docum
 10. **Low contrast in light theme.** Section headings use `--accent` `#ff6b35` on white: 2.84:1, below the WCAG AA 3:1 minimum for large text (UI-A11Y-01 light). Dark theme passes.
 11. **Keyboard focus is lost after + / − / Remove.** The menu and cart are re-rendered with `innerHTML`, so focus jumps back to the page start after every click. Ordering by keyboard still works (UI-A11Y-02) but is tedious.
 
-Status: items 1–7 and 10 are confirmed by tests marked `test.fail()`. Items 8, 9 and 11 are notes, not tests.
+12. **POST without a JSON body → 500.** If the body is missing or the `Content-Type` is not JSON, `req.body` is `undefined`, destructuring it throws, and the API answers 500 "Failed to create order" instead of a 400 validation error. Found when a REST client sent Create Order without the JSON header.
+
+Status: items 1–7, 10 and 12 are confirmed by tests marked `test.fail()`. Items 8, 9 and 11 are notes, not tests.
 
 ---
 
