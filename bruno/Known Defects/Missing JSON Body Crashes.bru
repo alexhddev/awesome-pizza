@@ -1,0 +1,28 @@
+meta {
+  name: Missing JSON Body Crashes
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/api/orders
+  body: none
+  auth: none
+}
+
+tests {
+  test("DEFECT 5.12: POST without a JSON body gets 500 (should be 400)", function () {
+    expect(res.getStatus()).to.equal(500);
+    expect(res.getBody()).to.deep.equal({
+      success: false,
+      error: "Internal server error",
+      message: "Failed to create order",
+    });
+  });
+}
+
+docs {
+  **Known defect (TEST_PLAN §5.12).** Current: a POST with no body or a non-JSON Content-Type leaves req.body undefined and the handler throws. Expected: 400 with a validation message.
+
+  This request asserts the CURRENT behaviour. When the defect is fixed this test fails: change it to expect the correct result.
+}

@@ -54,6 +54,17 @@ test.describe('Business rules and auth defects', { tag: '@security' }, () => {
     }
   });
 
+  test('§5.12 POST without a JSON body is a 400, not a 500', async ({ request }) => {
+    test.fail(true, 'Known defect TEST_PLAN §5.12: handler destructures an undefined req.body');
+
+    const response = await request.post(API_ROUTES.orders, {
+      headers: { 'Content-Type': 'text/plain' },
+      data: 'sender=A',
+    });
+
+    expect(response.status()).toBe(400);
+  });
+
   test.describe('§5.6 order id is not URL-encoded in UI lookups', () => {
     for (const suffix of ['?x=1', '#frag']) {
       test(`"${SEEDED_ORDERS.received}${suffix}" is not found`, async ({ page, header, orderMgmt }) => {

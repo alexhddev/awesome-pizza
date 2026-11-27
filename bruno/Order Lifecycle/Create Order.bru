@@ -10,6 +10,10 @@ post {
   auth: none
 }
 
+headers {
+  Content-Type: application/json
+}
+
 body:json {
   {
     "sender": "Mike Davis",
@@ -27,7 +31,13 @@ body:json {
 }
 
 script:post-response {
-  bru.setVar("lifecycleOrderId", res.getBody().data.id);
+  const body = res.getBody();
+  if (res.getStatus() === 201 && body && body.data) {
+    bru.setVar("lifecycleOrderId", body.data.id);
+  } else {
+    // Don't crash the script: the status test reports the failure.
+    console.error("Order was not created:", res.getStatus(), JSON.stringify(body));
+  }
 }
 
 tests {
