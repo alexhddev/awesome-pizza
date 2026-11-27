@@ -30,6 +30,7 @@ A single-page pizza ordering app (`ui/`) served by an Express API (`api/server.t
 | `PUT /api/orders/:id` | Partial update of `sender`, `status` or `contents` | 200, 400, 404 |
 | `GET /api/protected` | Requires `Authorization: Bearer eyJyb2xlIjoiYWRtaW4ifQ==` | 200, 401 |
 | `GET /api/admin` | Base64-decodes the bearer token and checks `role === "admin"` | 200, 401, 403 |
+| `GET /api-docs` | Swagger UI for the API (spec at `/api-docs/swagger.json`, source `swagger.json`) | 200 |
 
 Every response has the shape `{ success, data?, error?, message }`.
 Seeded orders: `order-001` (RECEIVED), `order-002` (DELIVERING), `order-003` (DELIVERED).
@@ -66,6 +67,13 @@ Priority: **P1** = critical path / smoke, **P2** = important, **P3** = edge case
 | API-MENU-01 | GET `/api/daily-menu` | 200, `success: true`, `data` has 5 items | P1 |
 | API-MENU-02 | Schema of each item | Non-empty strings `name`, `description` and `imageUrl` | P2 |
 | API-MENU-03 | Each `imageUrl` resolves | Static asset returns 200 with an image content type | P2 |
+
+### 4.1a API — Docs
+
+| ID | Case | Expected | Pri |
+|---|---|---|---|
+| API-DOCS-01 | GET `/api-docs` | 200 HTML page that loads `/api-docs/swagger.json` | P3 |
+| API-DOCS-02 | GET `/api-docs/swagger.json` | 200, OpenAPI 3.0.x, documents exactly the 6 API operations | P3 |
 
 ### 4.2 API — Create order (`POST /api/orders`)
 
@@ -242,6 +250,7 @@ awesome-pizza/
 └── tests/
     ├── api/                        # API tests: `request` fixture only, no browser
     │   ├── menu.api.spec.ts
+    │   ├── docs.api.spec.ts
     │   ├── orders-create.api.spec.ts
     │   ├── orders-read.api.spec.ts
     │   ├── orders-update.api.spec.ts
@@ -283,6 +292,7 @@ awesome-pizza/
 | File | Test IDs (§4) | Tags |
 |---|---|---|
 | `api/menu.api.spec.ts` | API-MENU-01…03 | `@smoke` on 01 |
+| `api/docs.api.spec.ts` | API-DOCS-01…02 | |
 | `api/orders-create.api.spec.ts` | API-CRT-01…11 | `@smoke` on 01, 03 |
 | `api/orders-read.api.spec.ts` | API-GET-01…03 | `@smoke` on 01 |
 | `api/orders-update.api.spec.ts` | API-UPD-01…08 | |

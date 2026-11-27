@@ -10,6 +10,8 @@ A small pizza-ordering app (Express API + vanilla JS UI) that this repository us
 
 ```bash
 npm start                                   # run app on http://localhost:3000 (tsx api/server.ts)
+                                            # API docs (Swagger UI): http://localhost:3000/api-docs
+PORT=3456 npx playwright test               # run against a fresh server on another port
 npm run test:e2e                            # all tests, all projects
 npm run test:api                            # API project only (no browser)
 npm run test:ui                             # browser projects (chromium + mobile)
@@ -30,6 +32,7 @@ npm run report                              # open last HTML report
 ## App architecture
 
 - `api/server.ts` — the single Express app. Serves `ui/` statically **and** the REST API: `GET /api/daily-menu`, `GET|PUT /api/orders/:id`, `POST /api/orders`, plus auth demo routes `/api/protected` (exact hardcoded bearer token) and `/api/admin` (base64-decodes the bearer token as JSON and checks `role === "admin"`). Tokens are in `requests.http`.
+- `swagger.json` — hand-written OpenAPI 3.0 spec, served at `/api-docs/swagger.json` and rendered by `ui/api-docs.html` (Swagger UI from a pinned CDN version) at `/api-docs`. **Update it whenever a route, validation rule or message changes**; `tests/api/docs.api.spec.ts` checks it lists exactly the implemented operations.
 - `api/database.ts` — **in-memory** menu (5 pizzas) and orders, seeded with `order-001` (RECEIVED), `order-002` (DELIVERING), `order-003` (DELIVERED). State is shared across all tests in a run and resets only when the server restarts. New IDs: `order-<timestamp>-<rand>`.
 - `model/Model.ts` — `menu_entry` and `order` types; status is `RECEIVED | DELIVERING | DELIVERED | CANCELED`.
 - `ui/script.js` — renders everything with `innerHTML` templates and inline `onclick` handlers; no framework. Which status buttons appear depends on the order status: RECEIVED → "Mark as Delivering" / "Cancel Order"; DELIVERING → "Mark as Delivered"; DELIVERED and CANCELED → none. Toasts use `#notification` with classes `success|error` plus `show`, which is removed after 3 s.
@@ -43,6 +46,7 @@ npm run report                              # open last HTML report
 - Test titles start with the TEST_PLAN ID; tags go in the `tag` option (`{ tag: '@smoke' }`), not the title.
 - Menu cards have no test IDs: find a card by its `h3` heading (`MenuSection.card(name)`).
 - **Isolation:** never change the seeded orders; each test that needs an order should create its own through the API.
+- `page.clock.install()` alone lets time keep flowing; call `page.clock.pauseAt(...)` before asserting timer-based behaviour, then move time only with `runFor()`.
 - The app uses 0.3 s CSS colour transitions. Before measuring colours (axe, screenshots) after a theme toggle, wait until `document.getAnimations()` are no longer running.
 - Order-details item rows render as `Name ×N`, with a space after whitespace normalization.
 - Use `page.route` to simulate API and asset failures. Use web-first assertions (and `expect.poll` for DOM properties such as image `naturalWidth`); do not use fixed sleeps.

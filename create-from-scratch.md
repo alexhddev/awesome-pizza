@@ -26,6 +26,7 @@ Each step shows **what** was done, the **commands**, and **why** where it matter
 16. [Update the docs](#16-update-the-docs)
 17. [Commit, push and merge](#17-commit-push-and-merge)
 18. [Final result](#18-final-result)
+19. [Add Swagger UI API docs](#19-add-swagger-ui-api-docs)
 
 ---
 
@@ -499,3 +500,36 @@ npm run report                        # HTML report
 ```
 
 **Defects documented by the suite** (see TEST_PLAN §5): stored XSS in order details, forgeable admin token, no status transition rules, no validation of item names or quantities, `null` token → 500 with a stack trace, order IDs not URL-encoded in lookups, apostrophes breaking the cart, and low heading contrast in light mode.
+
+---
+
+## 19. Add Swagger UI API docs
+
+No new npm packages are needed: a hand-written OpenAPI spec, plus a Swagger UI page loaded from a pinned CDN version.
+
+1. **`swagger.json`** (repo root): OpenAPI 3.0.3 spec for all 6 operations, with tags (Menu, Orders, Auth), a `BearerAuth` scheme, shared schemas (`Order`, `OrderItem`, `OrderCreate`, `OrderUpdate`, envelopes), real examples, and every error message. It documents **actual** behaviour, including known defects (fractional quantities, no transition rules, `null` token → 500).
+   - Use `"servers": [{ "url": "/" }]` so "Try it out" calls whichever host and port serve the docs.
+2. **`ui/api-docs.html`**: loads `swagger-ui-dist@5.17.14` from unpkg and points it at `/api-docs/swagger.json`.
+3. **Routes** in `api/server.ts`:
+
+   ```ts
+   app.get('/api-docs', (req, res) => {
+       res.sendFile(path.join(__dirname, '../ui/api-docs.html'));
+   });
+
+   app.get('/api-docs/swagger.json', (req, res) => {
+       res.sendFile(path.join(__dirname, '../swagger.json'));
+   });
+   ```
+
+4. **Check** that every `$ref` resolves, then open http://localhost:3000/api-docs and run "Try it out" on `POST /api/orders` (expect 201).
+5. **Test** it: `tests/api/docs.api.spec.ts` (API-DOCS-01/02) checks the page and that the spec lists exactly the implemented operations.
+6. **Port-aware config:** `playwright.config.ts` reads `PORT`, so you can test new server code without stopping a running dev server:
+
+   ```bash
+   PORT=3456 npx playwright test
+   ```
+
+> Restart `npm start` after changing `api/server.ts`. A server that's already running keeps serving the old routes, and `reuseExistingServer` will test against it.
+
+Also fixed along the way: UI-NTF-01 was flaky because `page.clock.install()` keeps time flowing. The test now calls `page.clock.pauseAt(...)` before showing the toast.
