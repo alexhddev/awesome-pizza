@@ -221,6 +221,7 @@ Status: items 1–7 and 10 are confirmed by tests marked `test.fail()`. Items 8,
 - Start the app: `npm start`. `playwright.config.ts` starts it automatically through `webServer` and reuses a running server outside CI.
 - Run all tests: `npm run test:e2e`. Smoke only: `npx playwright test --grep @smoke`.
 - Reports: HTML report in `playwright-report/`, with traces on first retry.
+- Manual / exploratory API testing: the Bruno collection in `bruno/` (open the folder in Bruno, or run `npm run test:bruno` with the app running). It covers the API cases from §4.1–4.5 and records the §5 API defects as current behaviour.
 - CI (proposed): GitHub Actions on push/PR. Install Chromium, run the `@smoke` tests and then the full suite, and upload the report as an artifact.
 
 ## 7. Entry / exit criteria

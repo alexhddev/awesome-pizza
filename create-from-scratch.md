@@ -27,6 +27,7 @@ Each step shows **what** was done, the **commands**, and **why** where it matter
 17. [Commit, push and merge](#17-commit-push-and-merge)
 18. [Final result](#18-final-result)
 19. [Add Swagger UI API docs](#19-add-swagger-ui-api-docs)
+20. [Add a Bruno collection](#20-add-a-bruno-collection)
 
 ---
 
@@ -533,3 +534,49 @@ No new npm packages are needed: a hand-written OpenAPI spec, plus a Swagger UI p
 > Restart `npm start` after changing `api/server.ts`. A server that's already running keeps serving the old routes, and `reuseExistingServer` will test against it.
 
 Also fixed along the way: UI-NTF-01 was flaky because `page.clock.install()` keeps time flowing. The test now calls `page.clock.pauseAt(...)` before showing the toast.
+
+---
+
+## 20. Add a Bruno collection
+
+[Bruno](https://www.usebruno.com/) keeps API requests as plain-text `.bru` files in the repo, so they're versioned with the code.
+
+**Layout** (`bruno/`):
+
+```
+bruno/
+├── bruno.json                 # collection manifest
+├── collection.bru             # collection docs
+├── environments/local.bru     # baseUrl, seededOrderId, adminToken, userToken
+├── Menu/                      # 1 request
+├── Orders/                    # create → get → update sender/contents/status → full/empty update
+├── Order Validation/          # 400/404 cases
+├── Auth/                      # /api/protected and /api/admin
+├── Order Lifecycle/           # RECEIVED → DELIVERING → DELIVERED, and a cancel
+├── Known Defects/             # asserts CURRENT buggy behaviour (§5)
+└── Docs/                      # /api-docs and the OpenAPI spec
+```
+
+Each folder has a `folder.bru` with a `seq` to fix the run order.
+
+**Conventions**
+- Every request has a `tests {}` block written with chai: `expect(res.getStatus()).to.equal(201)`.
+- Requests that create an order save its id: `script:post-response { bru.setVar("orderId", res.getBody().data.id); }`. Later requests use `{{orderId}}`.
+- Each folder creates its own orders, so folders can run alone. The seeded orders are only read.
+- Bruno has no "expected failure", so **Known Defects** asserts today's behaviour, with test names like `DEFECT 5.3: … (should be 400)`. When a defect is fixed, that test fails: update it to expect the correct result.
+- Tokens that are hard to type (forged admin, `null`, "not json") are stored as precomputed base64 strings.
+
+**Run it**
+
+```bash
+npm i -D @usebruno/cli
+npm pkg set scripts.test:bruno="cd bruno && bru run --env local"
+
+npm start                                                        # in another terminal
+npm run test:bruno                                               # 43 requests, 82 tests
+npm run test:bruno -- --env-var baseUrl=http://localhost:3456    # another port
+```
+
+Or open the `bruno/` folder in the Bruno app and pick the **local** environment.
+
+> `@usebruno/cli` brings in dev-only dependencies that `npm audit` flags. npm's suggested fix downgrades the CLI (a breaking change), so they were left as they are.

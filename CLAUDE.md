@@ -20,6 +20,8 @@ npx playwright test tests/ui/menu.spec.ts   # one file
 npx playwright test --grep UI-MENU-03       # one case by test-plan ID
 npx playwright test --grep @smoke           # by tag
 npx playwright test --ui                    # interactive mode
+npm run test:bruno                          # Bruno API collection (needs the app running on :3000)
+npm run test:bruno -- --env-var baseUrl=http://localhost:3456   # ...against another port
 npm run report                              # open last HTML report
 ```
 
@@ -33,6 +35,7 @@ npm run report                              # open last HTML report
 
 - `api/server.ts` — the single Express app. Serves `ui/` statically **and** the REST API: `GET /api/daily-menu`, `GET|PUT /api/orders/:id`, `POST /api/orders`, plus auth demo routes `/api/protected` (exact hardcoded bearer token) and `/api/admin` (base64-decodes the bearer token as JSON and checks `role === "admin"`). Tokens are in `requests.http`.
 - `swagger.json` — hand-written OpenAPI 3.0 spec, served at `/api-docs/swagger.json` and rendered by `ui/api-docs.html` (Swagger UI from a pinned CDN version) at `/api-docs`. **Update it whenever a route, validation rule or message changes**; `tests/api/docs.api.spec.ts` checks it lists exactly the implemented operations.
+- `bruno/` — Bruno API collection (43 requests, 82 tests), run with `@usebruno/cli`. Each folder creates its own orders and keeps their ids in runtime vars (`bru.setVar`); the seeded orders are only read. `Known Defects` asserts *current* buggy behaviour (it fails once a defect is fixed; update it then). The `.bru` files are hand-maintained: keep them in step with route, validation and message changes, alongside `swagger.json`.
 - `api/database.ts` — **in-memory** menu (5 pizzas) and orders, seeded with `order-001` (RECEIVED), `order-002` (DELIVERING), `order-003` (DELIVERED). State is shared across all tests in a run and resets only when the server restarts. New IDs: `order-<timestamp>-<rand>`.
 - `model/Model.ts` — `menu_entry` and `order` types; status is `RECEIVED | DELIVERING | DELIVERED | CANCELED`.
 - `ui/script.js` — renders everything with `innerHTML` templates and inline `onclick` handlers; no framework. Which status buttons appear depends on the order status: RECEIVED → "Mark as Delivering" / "Cancel Order"; DELIVERING → "Mark as Delivered"; DELIVERED and CANCELED → none. Toasts use `#notification` with classes `success|error` plus `show`, which is removed after 3 s.
