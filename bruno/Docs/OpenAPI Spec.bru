@@ -1,0 +1,29 @@
+meta {
+  name: OpenAPI Spec
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api-docs/swagger.json
+  body: none
+  auth: none
+}
+
+tests {
+  test("status is 200", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+
+  test("is an OpenAPI 3.0 spec for the API", function () {
+    const spec = res.getBody();
+    expect(spec.openapi).to.match(/^3\.0\./);
+    expect(Object.keys(spec.paths)).to.have.members([
+      "/api/daily-menu",
+      "/api/orders",
+      "/api/orders/{id}",
+      "/api/protected",
+      "/api/admin",
+    ]);
+  });
+}

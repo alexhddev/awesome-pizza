@@ -1,0 +1,30 @@
+meta {
+  name: DELIVERED Back To RECEIVED
+  type: http
+  seq: 5
+}
+
+put {
+  url: {{baseUrl}}/api/orders/{{defectOrderId}}
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "status": "RECEIVED"
+  }
+}
+
+tests {
+  test("DEFECT 5.3: DELIVERED to RECEIVED is allowed (should be 400)", function () {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().data.status).to.equal("RECEIVED");
+  });
+}
+
+docs {
+  **Known defect (TEST_PLAN §5.3).** Current: any status can be set from any other. Expected: 400 for illegal transitions.
+
+  This request asserts the CURRENT behaviour. When the defect is fixed this test fails: change it to expect the correct result.
+}

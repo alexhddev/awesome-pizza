@@ -1,0 +1,31 @@
+meta {
+  name: Get Daily Menu
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/daily-menu
+  body: none
+  auth: none
+}
+
+tests {
+  test("status is 200", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+
+  test("returns 5 pizzas", function () {
+    const body = res.getBody();
+    expect(body.success).to.equal(true);
+    expect(body.data).to.have.lengthOf(5);
+  });
+
+  test("every item has name, description and imageUrl", function () {
+    for (const item of res.getBody().data) {
+      expect(item.name).to.be.a("string").and.not.empty;
+      expect(item.description).to.be.a("string").and.not.empty;
+      expect(item.imageUrl).to.match(/^assets\//);
+    }
+  });
+}

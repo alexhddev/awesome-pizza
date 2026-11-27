@@ -1,0 +1,25 @@
+meta {
+  name: Admin - Admin Role
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/admin
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+tests {
+  test("status is 200", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+
+  test("welcome message", function () {
+    expect(res.getBody()).to.deep.equal({ success: true, message: "Welcome, admin!" });
+  });
+}

@@ -1,0 +1,41 @@
+meta {
+  name: Create Order
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/orders
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "sender": "Mike Davis",
+    "contents": [
+      {
+        "name": "Quattro Stagioni",
+        "quantity": 1
+      },
+      {
+        "name": "Margherita Pizza",
+        "quantity": 2
+      }
+    ]
+  }
+}
+
+script:post-response {
+  bru.setVar("lifecycleOrderId", res.getBody().data.id);
+}
+
+tests {
+  test("status is 201", function () {
+    expect(res.getStatus()).to.equal(201);
+  });
+
+  test("starts as RECEIVED", function () {
+    expect(res.getBody().data.status).to.equal("RECEIVED");
+  });
+}

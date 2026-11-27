@@ -1,0 +1,22 @@
+meta {
+  name: Swagger UI
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api-docs
+  body: none
+  auth: none
+}
+
+tests {
+  test("status is 200", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+
+  test("is the Swagger UI page", function () {
+    expect(res.getHeader("content-type")).to.contain("text/html");
+    expect(res.getBody()).to.contain("/api-docs/swagger.json");
+  });
+}

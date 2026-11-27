@@ -1,0 +1,33 @@
+meta {
+  name: Admin - Token Not JSON
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/api/admin
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: bm90IGpzb24=
+}
+
+tests {
+  test("status is 401", function () {
+    expect(res.getStatus()).to.equal(401);
+  });
+
+  test("error envelope", function () {
+    expect(res.getBody()).to.deep.equal({
+      success: false,
+      error: "Unauthorized",
+      message: "Invalid token format",
+    });
+  });
+}
+
+docs {
+  Token is base64("not json").
+}

@@ -1,0 +1,34 @@
+meta {
+  name: Update Contents
+  type: http
+  seq: 4
+}
+
+put {
+  url: {{baseUrl}}/api/orders/{{orderId}}
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "contents": [
+      {
+        "name": "Pepperoni Pizza",
+        "quantity": 2
+      }
+    ]
+  }
+}
+
+tests {
+  test("status is 200", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+
+  test("only contents change", function () {
+    const order = res.getBody().data;
+    expect(order.contents).to.deep.equal([{ name: "Pepperoni Pizza", quantity: 2 }]);
+    expect(order.sender).to.equal("Alice Smith");
+  });
+}

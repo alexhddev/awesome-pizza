@@ -1,0 +1,33 @@
+meta {
+  name: Create Order (setup)
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/orders
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "sender": "Defect Setup",
+    "contents": [
+      {
+        "name": "Margherita Pizza",
+        "quantity": 1
+      }
+    ]
+  }
+}
+
+script:post-response {
+  bru.setVar("defectOrderId", res.getBody().data.id);
+}
+
+tests {
+  test("status is 201", function () {
+    expect(res.getStatus()).to.equal(201);
+  });
+}

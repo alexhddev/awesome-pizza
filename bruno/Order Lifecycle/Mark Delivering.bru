@@ -1,0 +1,27 @@
+meta {
+  name: Mark Delivering
+  type: http
+  seq: 2
+}
+
+put {
+  url: {{baseUrl}}/api/orders/{{lifecycleOrderId}}
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "status": "DELIVERING"
+  }
+}
+
+tests {
+  test("status is 200", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+
+  test("is DELIVERING", function () {
+    expect(res.getBody().data.status).to.equal("DELIVERING");
+  });
+}

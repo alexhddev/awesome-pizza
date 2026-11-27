@@ -1,0 +1,25 @@
+meta {
+  name: Protected - Valid Token
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/protected
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+tests {
+  test("status is 200", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+
+  test("access granted", function () {
+    expect(res.getBody()).to.deep.equal({ success: true, message: "Access granted to protected route" });
+  });
+}

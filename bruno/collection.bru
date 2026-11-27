@@ -1,0 +1,12 @@
+docs {
+  # Awesome Pizza API
+
+  Requests and assertions for every endpoint of the Awesome Pizza API.
+
+  - Select the **local** environment (`baseUrl` = http://localhost:3000) and start the app with `npm start`.
+  - Each folder creates its own order and saves its id in a runtime variable, so folders can run alone or together, in any order. The seeded orders `order-001`...`order-003` are only read, never changed.
+  - **Known Defects** asserts the *current, buggy* behaviour. If one of those tests starts failing, the defect was probably fixed: update the request to expect the correct result.
+  - Run from the terminal: `npm run test:bruno`
+
+  See `TEST_PLAN.md` for the test cases and `swagger.json` (served at `/api-docs`) for the API reference.
+}

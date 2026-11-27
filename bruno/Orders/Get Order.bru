@@ -1,0 +1,29 @@
+meta {
+  name: Get Order
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/orders/{{orderId}}
+  body: none
+  auth: none
+}
+
+tests {
+  test("status is 200", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+
+  test("order has id, sender, status and contents", function () {
+    const order = res.getBody().data;
+    expect(order.id).to.match(/^order-(\d+-\d+|\d{3})$/);
+    expect(order.sender).to.be.a("string").and.not.empty;
+    expect(["RECEIVED", "DELIVERING", "DELIVERED", "CANCELED"]).to.include(order.status);
+    expect(order.contents).to.be.an("array").that.is.not.empty;
+  });
+
+  test("returns the created order", function () {
+    expect(res.getBody().data.id).to.equal(bru.getVar("orderId"));
+  });
+}

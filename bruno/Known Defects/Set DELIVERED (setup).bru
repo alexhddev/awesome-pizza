@@ -1,0 +1,23 @@
+meta {
+  name: Set DELIVERED (setup)
+  type: http
+  seq: 4
+}
+
+put {
+  url: {{baseUrl}}/api/orders/{{defectOrderId}}
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "status": "DELIVERED"
+  }
+}
+
+tests {
+  test("status is 200", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+}

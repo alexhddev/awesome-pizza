@@ -10,7 +10,8 @@
     "test:ui": "playwright test --project=chromium --project=mobile",
     "test:smoke": "playwright test --grep @smoke",
     "test:security": "playwright test --grep @security",
-    "report": "playwright show-report"
+    "report": "playwright show-report",
+    "test:bruno": "cd bruno && bru run --env local"
   },
   "repository": {
     "type": "git",
@@ -28,6 +29,7 @@
     "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.65.1",
     "@types/node": "^26.1.1",
+    "@usebruno/cli": "^4.4.0",
     "tsx": "^4.23.1",
     "typescript": "^7.0.2"
   },

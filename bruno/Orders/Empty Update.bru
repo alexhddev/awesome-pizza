@@ -1,0 +1,30 @@
+meta {
+  name: Empty Update
+  type: http
+  seq: 7
+}
+
+put {
+  url: {{baseUrl}}/api/orders/{{orderId}}
+  body: json
+  auth: none
+}
+
+body:json {
+  {}
+}
+
+tests {
+  test("status is 200", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+
+  test("order is unchanged", function () {
+    expect(res.getBody().data.status).to.equal("DELIVERED");
+    expect(res.getBody().data.sender).to.equal("Alice Johnson");
+  });
+}
+
+docs {
+  Current behaviour: an empty body is accepted as a no-op.
+}

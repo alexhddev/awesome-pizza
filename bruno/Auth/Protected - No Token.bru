@@ -1,0 +1,25 @@
+meta {
+  name: Protected - No Token
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/protected
+  body: none
+  auth: none
+}
+
+tests {
+  test("status is 401", function () {
+    expect(res.getStatus()).to.equal(401);
+  });
+
+  test("error envelope", function () {
+    expect(res.getBody()).to.deep.equal({
+      success: false,
+      error: "Unauthorized",
+      message: "Valid token required",
+    });
+  });
+}

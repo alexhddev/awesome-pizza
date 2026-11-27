@@ -1,0 +1,24 @@
+meta {
+  name: Get Final Order
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/api/orders/{{lifecycleOrderId}}
+  body: none
+  auth: none
+}
+
+tests {
+  test("status is 200", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+
+  test("stored as DELIVERED with the original items", function () {
+    const order = res.getBody().data;
+    expect(order.status).to.equal("DELIVERED");
+    expect(order.sender).to.equal("Mike Davis");
+    expect(order.contents).to.have.lengthOf(2);
+  });
+}

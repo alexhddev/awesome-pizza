@@ -1,0 +1,35 @@
+meta {
+  name: Unknown Item And Fractional Quantity
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/api/orders
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "sender": "Defect Check",
+    "contents": [
+      {
+        "name": "Sushi",
+        "quantity": 1.5
+      }
+    ]
+  }
+}
+
+tests {
+  test("DEFECT 5.4: \"Sushi\" with quantity 1.5 is accepted (should be 400)", function () {
+    expect(res.getStatus()).to.equal(201);
+  });
+}
+
+docs {
+  **Known defect (TEST_PLAN §5.4).** Current: item names are not checked against the menu and fractional quantities are accepted. Expected: 400.
+
+  This request asserts the CURRENT behaviour. When the defect is fixed this test fails: change it to expect the correct result.
+}

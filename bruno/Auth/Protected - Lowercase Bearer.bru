@@ -1,0 +1,29 @@
+meta {
+  name: Protected - Lowercase Bearer
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/api/protected
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: bearer {{adminToken}}
+}
+
+tests {
+  test("status is 401", function () {
+    expect(res.getStatus()).to.equal(401);
+  });
+
+  test("error envelope", function () {
+    expect(res.getBody()).to.deep.equal({
+      success: false,
+      error: "Unauthorized",
+      message: "Valid token required",
+    });
+  });
+}

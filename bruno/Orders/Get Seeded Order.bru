@@ -1,0 +1,30 @@
+meta {
+  name: Get Seeded Order
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/api/orders/{{seededOrderId}}
+  body: none
+  auth: none
+}
+
+tests {
+  test("status is 200", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+
+  test("returns the seeded DELIVERED order", function () {
+    expect(res.getBody().data).to.deep.equal({
+      id: "order-003",
+      sender: "Mike Johnson",
+      status: "DELIVERED",
+      contents: [{ name: "Quattro Stagioni", quantity: 3 }],
+    });
+  });
+}
+
+docs {
+  Read-only: never update the seeded orders.
+}

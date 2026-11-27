@@ -1,0 +1,33 @@
+meta {
+  name: Malformed JSON Returns HTML
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/api/orders
+  body: text
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:text {
+  {"sender": "A", "contents": [
+}
+
+tests {
+  test("status is 400", function () {
+    expect(res.getStatus()).to.equal(400);
+  });
+
+  test("returns HTML, not the JSON error envelope", function () {
+    expect(res.getHeader("content-type")).to.contain("text/html");
+  });
+}
+
+docs {
+  Current behaviour (API-CRT-10): malformed JSON gets Express's default 400 HTML page instead of the API's JSON error envelope.
+}

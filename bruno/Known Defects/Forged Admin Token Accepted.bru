@@ -1,0 +1,27 @@
+meta {
+  name: Forged Admin Token Accepted
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/admin
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: eyJyb2xlIjoiYWRtaW4iLCJmb3JnZWRCeSI6ImJydW5vIn0=
+}
+
+tests {
+  test("DEFECT 5.2: forged token gets 200 (should be 401)", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+}
+
+docs {
+  **Known defect (TEST_PLAN §5.2).** Current: a self-made base64 token `{"role":"admin","forgedBy":"bruno"}` is accepted. Expected: 401, tokens should be signed.
+
+  This request asserts the CURRENT behaviour. When the defect is fixed this test fails: change it to expect the correct result.
+}

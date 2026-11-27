@@ -1,0 +1,25 @@
+meta {
+  name: Get - Unknown Order
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/api/orders/nonexistent-order
+  body: none
+  auth: none
+}
+
+tests {
+  test("status is 404", function () {
+    expect(res.getStatus()).to.equal(404);
+  });
+
+  test("error envelope", function () {
+    expect(res.getBody()).to.deep.equal({
+      success: false,
+      error: "Not found",
+      message: "Order with ID 'nonexistent-order' not found",
+    });
+  });
+}

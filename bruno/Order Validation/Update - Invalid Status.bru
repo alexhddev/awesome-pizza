@@ -1,0 +1,31 @@
+meta {
+  name: Update - Invalid Status
+  type: http
+  seq: 9
+}
+
+put {
+  url: {{baseUrl}}/api/orders/{{validationOrderId}}
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "status": "INVALID_STATUS"
+  }
+}
+
+tests {
+  test("status is 400", function () {
+    expect(res.getStatus()).to.equal(400);
+  });
+
+  test("error envelope", function () {
+    expect(res.getBody()).to.deep.equal({
+      success: false,
+      error: "Bad request",
+      message: "Status must be one of: RECEIVED, DELIVERING, DELIVERED, CANCELED",
+    });
+  });
+}

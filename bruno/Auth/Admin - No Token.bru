@@ -1,0 +1,25 @@
+meta {
+  name: Admin - No Token
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/api/admin
+  body: none
+  auth: none
+}
+
+tests {
+  test("status is 401", function () {
+    expect(res.getStatus()).to.equal(401);
+  });
+
+  test("error envelope", function () {
+    expect(res.getBody()).to.deep.equal({
+      success: false,
+      error: "Unauthorized",
+      message: "Token required",
+    });
+  });
+}

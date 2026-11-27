@@ -1,0 +1,30 @@
+meta {
+  name: Update Sender
+  type: http
+  seq: 3
+}
+
+put {
+  url: {{baseUrl}}/api/orders/{{orderId}}
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "sender": "Alice Smith"
+  }
+}
+
+tests {
+  test("status is 200", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+
+  test("only sender changes", function () {
+    const order = res.getBody().data;
+    expect(order.sender).to.equal("Alice Smith");
+    expect(order.status).to.equal("RECEIVED");
+    expect(order.contents).to.have.lengthOf(2);
+  });
+}

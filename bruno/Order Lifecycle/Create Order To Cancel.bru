@@ -1,0 +1,33 @@
+meta {
+  name: Create Order To Cancel
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/api/orders
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "sender": "Cancel Me",
+    "contents": [
+      {
+        "name": "Margherita Pizza",
+        "quantity": 1
+      }
+    ]
+  }
+}
+
+script:post-response {
+  bru.setVar("cancelOrderId", res.getBody().data.id);
+}
+
+tests {
+  test("status is 201", function () {
+    expect(res.getStatus()).to.equal(201);
+  });
+}

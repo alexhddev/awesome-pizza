@@ -1,0 +1,37 @@
+meta {
+  name: Create - String Quantity
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/api/orders
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "sender": "Carol Brown",
+    "contents": [
+      {
+        "name": "Quattro Stagioni",
+        "quantity": "2"
+      }
+    ]
+  }
+}
+
+tests {
+  test("status is 400", function () {
+    expect(res.getStatus()).to.equal(400);
+  });
+
+  test("error envelope", function () {
+    expect(res.getBody()).to.deep.equal({
+      success: false,
+      error: "Bad request",
+      message: "Each order item must have a valid quantity (positive number)",
+    });
+  });
+}
