@@ -1,0 +1,501 @@
+# Create From Scratch: Playwright Test Suite for Awesome Pizza
+
+This guide repeats, in order, every step used to build this repository: from an app with no tests to a Playwright suite of 115 tests with a test plan, page objects, an API client, and documented defects.
+
+Each step shows **what** was done, the **commands**, and **why** where it matters. The steps were carried out on Windows (Git Bash / PowerShell) with Node.js and VS Code.
+
+---
+
+## Contents
+
+1. [Prerequisites](#1-prerequisites)
+2. [Get the app](#2-get-the-app)
+3. [Initialize Playwright](#3-initialize-playwright)
+4. [Point Playwright at the app](#4-point-playwright-at-the-app)
+5. [Replace the example with a smoke test](#5-replace-the-example-with-a-smoke-test)
+6. [Publish to your own GitHub repo](#6-publish-to-your-own-github-repo)
+7. [Explore the app](#7-explore-the-app)
+8. [Write the test plan](#8-write-the-test-plan)
+9. [Add a file plan](#9-add-a-file-plan)
+10. [Decide where the tests live](#10-decide-where-the-tests-live)
+11. [Implement the first spec (menu)](#11-implement-the-first-spec-menu)
+12. [Review and refine the first spec](#12-review-and-refine-the-first-spec)
+13. [Create CLAUDE.md and coding standards](#13-create-claudemd-and-coding-standards)
+14. [Implement the rest of the plan](#14-implement-the-rest-of-the-plan)
+15. [Stabilize and verify](#15-stabilize-and-verify)
+16. [Update the docs](#16-update-the-docs)
+17. [Commit, push and merge](#17-commit-push-and-merge)
+18. [Final result](#18-final-result)
+
+---
+
+## 1. Prerequisites
+
+- Node.js 18+ and npm
+- Git
+- VS Code (optional; the REST Client extension can run `requests.http`)
+- GitHub account
+- GitHub CLI (`gh`), only needed if you want to create repos from the terminal
+
+Install GitHub CLI on Windows:
+
+```powershell
+winget install --id GitHub.cli -e
+```
+
+Open a **new** terminal afterwards so `gh` is on the `PATH`. If it still isn't found, run it by its full path:
+
+```powershell
+& "C:\Program Files\GitHub CLI\gh.exe" auth login
+```
+
+Choose **GitHub.com → HTTPS → authenticate Git: Yes → Login with a web browser**, paste the code in the browser, and click **Authorize GitHub CLI**. Check it worked:
+
+```powershell
+gh auth status
+```
+
+---
+
+## 2. Get the app
+
+The system under test is the Awesome Pizza app: an Express API (`api/server.ts`) that also serves a vanilla-JS UI (`ui/`) on port 3000.
+
+```bash
+git clone https://github.com/alexhddev/awesome-pizza.git
+cd awesome-pizza
+npm install
+npm start          # http://localhost:3000
+```
+
+---
+
+## 3. Initialize Playwright
+
+Run the official initializer from the repo root, without prompts: TypeScript, tests in `tests/`, Chromium only.
+
+```bash
+npm init playwright@latest -- --quiet --lang=ts --browser=chromium
+```
+
+> `--install-deps=false` is **not** a valid option and makes the command fail. Leave it out.
+
+This adds `@playwright/test` as a dev dependency, downloads Chromium, and creates `playwright.config.ts` and `tests/example.spec.ts`. It also adds Playwright's output folders (`test-results/`, `playwright-report/`, …) to `.gitignore`.
+
+---
+
+## 4. Point Playwright at the app
+
+In `playwright.config.ts`, uncomment and set the following:
+
+```ts
+use: {
+  baseURL: 'http://localhost:3000',
+  trace: 'on-first-retry',
+},
+
+webServer: {
+  command: 'npm run start',
+  url: 'http://localhost:3000',
+  reuseExistingServer: !process.env.CI,
+},
+```
+
+**Why:** tests can call `page.goto('/')`, and Playwright starts the app itself. Locally it reuses a server that's already running. If that server is running old code, stop it first.
+
+Add an npm script:
+
+```bash
+npm pkg set scripts.test:e2e="playwright test"
+```
+
+---
+
+## 5. Replace the example with a smoke test
+
+Delete `tests/example.spec.ts`, which tests playwright.dev, and add `tests/smoke.spec.ts` with one UI check and one API check:
+
+```ts
+test('home page loads', async ({ page }) => {
+  await page.goto('/');
+  await expect(page).toHaveTitle(/Awesome Pizza/);
+});
+
+test('daily menu API responds', async ({ request }) => {
+  const response = await request.get('/api/daily-menu');
+  expect(response.ok()).toBeTruthy();
+});
+```
+
+```bash
+npx playwright test --reporter=list     # 2 passed
+```
+
+Commit:
+
+```bash
+git add -A
+git commit -m "Add Playwright e2e test setup"
+```
+
+---
+
+## 6. Publish to your own GitHub repo
+
+The clone's `origin` points to the original author's repo, so don't push there. Instead:
+
+1. **Fork** `alexhddev/awesome-pizza` on GitHub (or create an empty public repo named `awesome-pizza`).
+2. Repoint the remotes so the original stays available as `upstream`:
+
+```bash
+git remote rename origin upstream
+git remote add origin https://github.com/<your-user>/awesome-pizza.git
+git push -u origin main
+```
+
+Check:
+
+```bash
+git remote -v
+#   origin    https://github.com/<your-user>/awesome-pizza.git
+#   upstream  https://github.com/alexhddev/awesome-pizza.git
+```
+
+---
+
+## 7. Explore the app
+
+Before planning tests, learn what the app does. Two complementary ways:
+
+**Read the code**
+- `api/server.ts`: routes, validation rules, status codes, auth logic
+- `api/database.ts`: in-memory data, the seeded orders `order-001`…`003`, the ID format
+- `model/Model.ts`: the `order` and `menu_entry` types
+- `ui/index.html` + `ui/script.js`: UI sections, button-enabling rules, toasts, how HTML is rendered
+- `requests.http`: sample API calls, including auth tokens
+
+**Use the app** (manually, or with the Playwright MCP browser tools): load the page, add a pizza, enter a name, place an order, and check the order details and the console.
+
+**What we found**
+- UI sections: header with a theme toggle, menu (5 pizzas with +/−), cart and Place Order, order lookup with status actions, toasts.
+- API: `GET /api/daily-menu`, `GET|PUT /api/orders/:id`, `POST /api/orders`, `GET /api/protected`, `GET /api/admin`.
+- All data is **in memory** and shared by every test. It resets only when the server restarts.
+- Code smells to confirm later: `innerHTML` with user data (XSS), an unsigned admin token, no status transition rules, and order IDs that aren't URL-encoded.
+
+---
+
+## 8. Write the test plan
+
+Create `TEST_PLAN.md` at the repo root. Sections:
+
+1. **What the application does:** UI features and API endpoints
+2. **Scope:** in and out of scope
+3. **Approach & conventions:** test isolation (each test creates its own order and never changes the seeded ones), API-first for business rules, role and label locators, tags (`@smoke`, `@security`)
+4. **Test cases:** tables with an ID, case, expected result and priority (P1–P3), grouped as `API-MENU`, `API-CRT`, `API-GET`, `API-UPD`, `API-AUTH`, `UI-MENU`, `UI-CART`, `UI-ORD`, `UI-MGT`, `UI-THM` / `UI-NTF` / `UI-RSP` / `UI-A11Y`, and `E2E`
+5. **Risks & suspected defects**
+6. **Environment & execution**
+7. **Entry / exit criteria**
+8. **Suggested implementation order**
+
+**Rule:** the plan only proposes tests at this stage. Don't write any tests yet.
+
+---
+
+## 9. Add a file plan
+
+Add **§9 File plan** to `TEST_PLAN.md`, so every test case has a home before any code is written:
+
+```
+tests/
+├── api/        *.api.spec.ts      (request fixture only, no browser)
+├── ui/         one spec per UI area
+├── e2e/        journeys that cross the UI and the API
+├── security/   checks that confirm the suspected defects
+├── smoke.spec.ts
+└── support/
+    ├── fixtures.ts                  extended `test` with page objects + API client
+    ├── api/orders-client.ts
+    ├── pages/*.section.ts | *.component.ts
+    └── data/constants.ts, builders.ts, types.ts
+```
+
+It also includes:
+- A **spec file → test ID** table, with the tags for each file
+- **Naming:** each test title starts with its plan ID, so `--grep UI-MENU-03` runs one case
+- **Known-defect rule:** a test asserts the *correct* behaviour and is marked `test.fail()`
+- What each support file is responsible for
+- The planned config: projects `api`, `chromium`, `mobile`, plus npm scripts
+
+---
+
+## 10. Decide where the tests live
+
+**Decision:** keep the tests in the same repo as the app.
+
+- The tests match the code at every commit, and one command runs everything (`webServer` starts the app).
+- A single CI job can check each change.
+- Tests can reuse the app's types (`model/Model.ts`).
+
+A separate repo only makes sense for testing deployed environments, for one suite covering several apps, or for a separate QA team. A middle option, if dependencies ever get in the way, is an `e2e/` folder with its own `package.json`.
+
+---
+
+## 11. Implement the first spec (menu)
+
+Build only the support code the first spec needs:
+
+| File | Purpose |
+|---|---|
+| `tests/support/data/constants.ts` | menu names, title, API paths, UI messages |
+| `tests/support/pages/menu.section.ts` | `card(name)`, `image(name)`, `description(name)`, `quantity(name)`, `increase()`, `decrease()` |
+| `tests/support/pages/header.component.ts` | title, theme toggle, `notification` toast |
+| `tests/support/fixtures.ts` | `test.extend` exposing `menu` and `header` |
+
+Then write `tests/ui/menu.spec.ts` (UI-MENU-01…05):
+- **01:** title and headings are visible, 5 cards are shown, no console errors
+- **02:** cards match the API data
+- **03:** images load and have matching alt text
+- **04:** when image requests are blocked (`page.route('**/assets/**', r => r.abort())`), the SVG placeholder is shown
+- **05:** a failed menu API call (mocked with `page.route`) shows an error toast
+
+Run it repeatedly to catch flakiness:
+
+```bash
+npx playwright test tests/ui/menu.spec.ts --repeat-each=3
+```
+
+---
+
+## 12. Review and refine the first spec
+
+Review your own tests critically. The fixes we made:
+
+| Problem | Fix |
+|---|---|
+| Checked for console errors before the images had loaded | Wait for every image first (`menu.expectImagesLoaded()`, using `expect.poll` on `naturalWidth`) |
+| Compared the UI with a *second* API call | Capture the page's own response with `page.waitForResponse` |
+| Read text once with `allTextContents()` | Use a retrying assertion: `expect(locator).toHaveText([...])` |
+| Assertion tied to the image path (`/^assets\//`) | Assert "not the placeholder" instead |
+| The toast's `error` class stays after it hides | Also assert the `show` class |
+| Missing failure type | Table of 3 cases: `success:false`, non-JSON 502 page, network abort |
+| One failing item hid the others | `expect.soft` in loops |
+
+---
+
+## 13. Create CLAUDE.md and coding standards
+
+Run `/init` in Claude Code to create `CLAUDE.md`, then edit it to cover:
+- **Commands:** start the app; run tests by file, by ID (`--grep`) or by tag; reports; type-check command
+- **Gotchas:** `reuseExistingServer`, no build step or linter, scripts the README lists that don't exist
+- **App architecture:** one Express app serves both the UI and the API, in-memory seeded data, the response envelope `{ success, data?, error?, message }`
+- **Test conventions:** import `test` from the fixtures, shared constants, test isolation
+- **TypeScript coding standards**, taken from the existing code:
+  - 4-space indentation in app code, 2-space in tests and config
+  - single quotes and semicolons
+  - PascalCase types; the existing snake_case model types stay as they are
+  - `UPPER_SNAKE` + `as const` for constant tables
+  - file-name endings by role (`*.spec.ts`, `*.api.spec.ts`, `*.section.ts`, `*.component.ts`)
+  - page-object structure, accessible locators first, `expect.soft`, case tables
+- **Git:** push to `origin` only
+
+---
+
+## 14. Implement the rest of the plan
+
+### 14.1 Probe the API first
+
+Tests for suspected defects must match what the app *really* does, so probe with `curl` before writing them:
+
+```bash
+B=http://localhost:3000
+curl -s -o /dev/null -w "%{http_code}\n" -X POST $B/api/orders -H 'Content-Type: application/json' -d '{bad'   # 400 (HTML)
+curl -s -w " %{http_code}\n" $B/api/admin -H "Authorization: Bearer $(printf null | base64)"                     # 500 + stack trace
+curl -s -w " %{http_code}\n" $B/api/admin -H "Authorization: Bearer $(printf '{"role":"admin","x":1}' | base64)"  # 200 (forged token works)
+curl -s -o /dev/null -w "%{http_code}\n" "$B/api/orders/order-001?x=1"                                           # 200
+curl -s -i -X OPTIONS $B/api/orders | head -6                                                                    # CORS headers
+```
+
+### 14.2 Install the accessibility scanner
+
+```bash
+npm i -D @axe-core/playwright
+```
+
+### 14.3 Finish the support layer
+
+| File | Adds |
+|---|---|
+| `support/data/types.ts` | re-exports `order` / `menu_entry` from `model/Model.ts` as `Order`, `MenuEntry`, `OrderStatus`, plus `ApiBody<T>` |
+| `support/data/constants.ts` | statuses, seeded IDs, tokens, API and UI messages, toast duration |
+| `support/data/builders.ts` | `uniqueSender()`, `buildOrder(overrides)`, `makeToken(payload)` |
+| `support/api/orders-client.ts` | `OrdersApi` class: raw-response methods + `seedOrder()` / `seedOrderWithStatus()` |
+| `support/pages/order-form.section.ts` | name input, cart rows, total, Place Order |
+| `support/pages/order-management.section.ts` | `lookUp()`, `field(label)`, status badge, item rows, action buttons |
+| `support/fixtures.ts` | adds `orderForm`, `orderMgmt`, `ordersApi` |
+
+### 14.4 Write the specs
+
+| Folder | Specs |
+|---|---|
+| `tests/api/` | `menu`, `orders-create`, `orders-read`, `orders-update`, `auth` (`*.api.spec.ts`) |
+| `tests/ui/` | `cart`, `place-order`, `order-management`, `theme`, `notifications`, `responsive`, `accessibility` |
+| `tests/e2e/` | `order-lifecycle` |
+| `tests/security/` | `xss`, `business-rules` |
+
+Techniques used:
+- **Validation cases as data tables** with a `for` loop, instead of copy-pasted tests
+- **Mocked failures:** `page.route(..., r => r.fulfill({ status: 400, json }))` or `r.abort('failed')`
+- **Request checks:** `page.waitForRequest(...)` and then `request.postDataJSON()`
+- **No sleeps for timers:** `page.clock.install()` and then `page.clock.runFor(ms)` for the 3-second toast
+- **Keyboard-only flow:** a `tabTo(page, locator)` helper that presses Tab until the element is focused
+- **Accessibility:** `new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()`, failing only on serious or critical issues
+- **Known defects:** assert the correct behaviour, with `test.fail(true, 'Known defect TEST_PLAN §5.x: …')`
+
+### 14.5 Configure projects and scripts
+
+`playwright.config.ts`:
+
+```ts
+projects: [
+  { name: 'api', testMatch: /.*\.api\.spec\.ts/ },
+  {
+    name: 'chromium',
+    testIgnore: [/.*\.api\.spec\.ts/, /responsive\.spec\.ts/],
+    use: { ...devices['Desktop Chrome'] },
+  },
+  { name: 'mobile', testMatch: /responsive\.spec\.ts/, use: { ...devices['Pixel 5'] } },
+],
+```
+
+npm scripts:
+
+```bash
+npm pkg set scripts.test:api="playwright test --project=api" \
+  scripts.test:ui="playwright test --project=chromium --project=mobile" \
+  scripts.test:smoke="playwright test --grep @smoke" \
+  scripts.test:security="playwright test --grep @security" \
+  scripts.report="playwright show-report"
+```
+
+---
+
+## 15. Stabilize and verify
+
+### 15.1 Run, fix, repeat
+
+```bash
+npx playwright test --reporter=line --repeat-each=3
+```
+
+Problems found and fixed:
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Item rows didn't match `"Margherita Pizza×2"` | Whitespace between spans normalizes to a space | Expect `"Margherita Pizza ×2"` |
+| Light-theme axe scan failed | **Real defect:** `#ff6b35` headings on white = 2.84:1 (< 3:1) | `test.fail(theme === 'light', …)` and recorded in TEST_PLAN §5 |
+| Dark-theme axe scan failed now and then | 0.3 s CSS colour transitions; axe measured mid-fade | Wait until `document.getAnimations()` are no longer running before scanning |
+| XSS check depended on timing | `onerror` fires asynchronously | Assert structurally: no `<img>` element inside the details panel |
+
+### 15.2 Type-check
+
+There's no `tsconfig.json`, so pass the options on the command line:
+
+```bash
+npx tsc --noEmit --strict --types node --target es2022 --module nodenext \
+  --moduleResolution nodenext --skipLibCheck --lib es2022,dom $(find tests -name '*.ts') playwright.config.ts
+```
+
+### 15.3 Make sure expected failures fail for the right reason
+
+`test.fail()` passes on *any* failure, typos included. Temporarily replace it with a no-op in throwaway copies, run them, and read the real errors:
+
+```bash
+mkdir -p tests/zz-verify
+for f in tests/security/*.spec.ts tests/ui/accessibility.spec.ts; do
+  sed 's/test\.fail(/((..._a: unknown[]) => {})(/' "$f" > "tests/zz-verify/$(basename "$f")"
+done
+npx playwright test tests/zz-verify --project=chromium --reporter=list
+rm -rf tests/zz-verify
+```
+
+Each one should fail on the intended assertion (e.g. `Expected: 400, Received: 200`).
+
+**Final result:** 115 tests in 17 files; 345/345 passed over 3 repeated runs; 15 expected failures, each confirmed to fail for the right reason.
+
+---
+
+## 16. Update the docs
+
+- **TEST_PLAN.md:** set the status to *Implemented*, record the confirmed defects and new findings (heading contrast, keyboard focus loss, stack trace on 500), and update §9 to match the code you actually wrote.
+- **CLAUDE.md:** new scripts and projects, fixtures and helpers, the transition and whitespace notes, the corrected type-check command (`--types node`), and the line-ending note.
+
+---
+
+## 17. Commit, push and merge
+
+Work on a branch and commit in logical pieces:
+
+```bash
+git checkout -b add-menu-tests
+
+git add TEST_PLAN.md CLAUDE.md
+git commit -m "Add test plan and CLAUDE.md"
+
+git add tests/
+git commit -m "Add menu UI tests with page objects and fixtures"
+
+git push -u origin add-menu-tests
+
+# ...after implementing the rest:
+git add package.json package-lock.json playwright.config.ts tests/
+git commit -m "Implement remaining test plan cases"
+git add TEST_PLAN.md CLAUDE.md
+git commit -m "Update test plan and CLAUDE.md for implemented suite"
+git push
+```
+
+Merge into `main`. Open a pull request on GitHub, or fast-forward locally:
+
+```bash
+git fetch origin
+git checkout main
+git merge --ff-only add-menu-tests
+git push origin main
+```
+
+> If `git fetch` fails with "Empty reply from server", it's a temporary network error. Retry it.
+
+---
+
+## 18. Final result
+
+```
+awesome-pizza/
+├── api/ ui/ model/                 # the app (unchanged)
+├── playwright.config.ts            # projects: api, chromium, mobile
+├── TEST_PLAN.md                    # plan, defects, file plan
+├── CLAUDE.md                       # guidance for Claude Code
+├── create-from-scratch.md          # this guide
+└── tests/
+    ├── api/        5 specs
+    ├── ui/         8 specs
+    ├── e2e/        1 spec
+    ├── security/   2 specs
+    ├── smoke.spec.ts
+    └── support/    fixtures, API client, page objects, data
+```
+
+**Everyday commands**
+
+```bash
+npm run test:e2e                      # everything
+npm run test:api                      # API only
+npm run test:ui                       # browser (desktop + mobile)
+npm run test:smoke                    # @smoke
+npm run test:security                 # @security (known defects)
+npx playwright test --grep UI-CART-03 # one case by ID
+npx playwright test --ui              # interactive mode
+npm run report                        # HTML report
+```
+
+**Defects documented by the suite** (see TEST_PLAN §5): stored XSS in order details, forgeable admin token, no status transition rules, no validation of item names or quantities, `null` token → 500 with a stack trace, order IDs not URL-encoded in lookups, apostrophes breaking the cart, and low heading contrast in light mode.
