@@ -34,9 +34,22 @@ export default defineConfig({
 
   /* Configure projects for major browsers */
   projects: [
+    /* REST API tests: `request` fixture only, no browser is launched. */
+    {
+      name: 'api',
+      testMatch: /.*\.api\.spec\.ts/,
+    },
+    /* Browser tests (UI, e2e, security, smoke). */
     {
       name: 'chromium',
+      testIgnore: [/.*\.api\.spec\.ts/, /responsive\.spec\.ts/],
       use: { ...devices['Desktop Chrome'] },
+    },
+    /* Mobile layout checks only. */
+    {
+      name: 'mobile',
+      testMatch: /responsive\.spec\.ts/,
+      use: { ...devices['Pixel 5'] },
     },
 
     // {

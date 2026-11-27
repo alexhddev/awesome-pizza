@@ -1,8 +1,7 @@
 import { Route } from '@playwright/test';
 import { test, expect } from '../support/fixtures';
 import { API_ROUTES, APP_TITLE, MENU_ITEMS, UI_MESSAGES } from '../support/data/constants';
-
-type MenuEntry = { name: string; description: string; imageUrl: string };
+import type { MenuEntry } from '../support/data/types';
 
 const PLACEHOLDER_SRC = /^data:image\/svg\+xml;base64,/;
 

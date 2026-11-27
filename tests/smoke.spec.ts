@@ -1,14 +1,18 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './support/fixtures';
+import { APP_TITLE } from './support/data/constants';
 
-test('home page loads', async ({ page }) => {
-  await page.goto('/');
+// Quick health check: the app is up and serves both the UI and the API.
+test.describe('Smoke', { tag: '@smoke' }, () => {
+  test('home page loads', async ({ page, header }) => {
+    await page.goto('/');
 
-  await expect(page).toHaveTitle(/Awesome Pizza/);
-  await expect(page.getByRole('heading', { name: /Awesome Pizza/ })).toBeVisible();
-});
+    await expect(page).toHaveTitle(APP_TITLE);
+    await expect(header.title).toBeVisible();
+  });
 
-test('daily menu API responds', async ({ request }) => {
-  const response = await request.get('/api/daily-menu');
+  test('daily menu API responds', async ({ ordersApi }) => {
+    const response = await ordersApi.getMenu();
 
-  expect(response.ok()).toBeTruthy();
+    expect(response.ok()).toBeTruthy();
+  });
 });
