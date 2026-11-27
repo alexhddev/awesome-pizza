@@ -125,7 +125,7 @@ Priority: **P1** = critical path / smoke, **P2** = important, **P3** = edge case
 | UI-MENU-02 | Menu renders | 5 cards whose names and descriptions match the API | P1 |
 | UI-MENU-03 | Images load | Every `<img>` has `naturalWidth > 0` and matching alt text | P2 |
 | UI-MENU-04 | Broken image (block a route) | Placeholder SVG shown | P3 |
-| UI-MENU-05 | Menu API returns 500 or fails (mock with `page.route`) | Error toast "Failed to load menu" / "Error loading menu" | P2 |
+| UI-MENU-05 | Menu API fails (mock with `page.route`): `success:false` JSON, non-JSON 5xx body, network abort | Visible error toast "Failed to load menu" (first case) / "Error loading menu" (other two); no cards rendered | P2 |
 
 ### 4.7 UI — Cart
 
