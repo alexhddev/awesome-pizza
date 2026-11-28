@@ -12,23 +12,24 @@ Each step shows **what** was done, the **commands**, and **why** where it matter
 2. [Get the app](#2-get-the-app)
 3. [Initialize Playwright](#3-initialize-playwright)
 4. [Install Playwright Test Agents (optional)](#4-install-playwright-test-agents-optional)
-5. [Point Playwright at the app](#5-point-playwright-at-the-app)
-6. [Replace the example with a smoke test](#6-replace-the-example-with-a-smoke-test)
-7. [Publish to your own GitHub repo](#7-publish-to-your-own-github-repo)
-8. [Explore the app](#8-explore-the-app)
-9. [Write the test plan](#9-write-the-test-plan)
-10. [Add a file plan](#10-add-a-file-plan)
-11. [Decide where the tests live](#11-decide-where-the-tests-live)
-12. [Implement the first spec (menu)](#12-implement-the-first-spec-menu)
-13. [Review and refine the first spec](#13-review-and-refine-the-first-spec)
-14. [Create CLAUDE.md and coding standards](#14-create-claudemd-and-coding-standards)
-15. [Implement the rest of the plan](#15-implement-the-rest-of-the-plan)
-16. [Stabilize and verify](#16-stabilize-and-verify)
-17. [Update the docs](#17-update-the-docs)
-18. [Commit, push and merge](#18-commit-push-and-merge)
-19. [Final result](#19-final-result)
-20. [Add Swagger UI API docs](#20-add-swagger-ui-api-docs)
-21. [Add a Bruno collection](#21-add-a-bruno-collection)
+5. [Add Playwright CLI and skills (optional)](#5-add-playwright-cli-and-skills-optional)
+6. [Point Playwright at the app](#6-point-playwright-at-the-app)
+7. [Replace the example with a smoke test](#7-replace-the-example-with-a-smoke-test)
+8. [Publish to your own GitHub repo](#8-publish-to-your-own-github-repo)
+9. [Explore the app](#9-explore-the-app)
+10. [Write the test plan](#10-write-the-test-plan)
+11. [Add a file plan](#11-add-a-file-plan)
+12. [Decide where the tests live](#12-decide-where-the-tests-live)
+13. [Implement the first spec (menu)](#13-implement-the-first-spec-menu)
+14. [Review and refine the first spec](#14-review-and-refine-the-first-spec)
+15. [Create CLAUDE.md and coding standards](#15-create-claudemd-and-coding-standards)
+16. [Implement the rest of the plan](#16-implement-the-rest-of-the-plan)
+17. [Stabilize and verify](#17-stabilize-and-verify)
+18. [Update the docs](#18-update-the-docs)
+19. [Commit, push and merge](#19-commit-push-and-merge)
+20. [Final result](#20-final-result)
+21. [Add Swagger UI API docs](#21-add-swagger-ui-api-docs)
+22. [Add a Bruno collection](#22-add-a-bruno-collection)
 
 ---
 
@@ -128,7 +129,7 @@ test.describe('Seed', () => {
 });
 ```
 
-Once the shared fixtures exist (step 12), import `test` and `expect` from `./support/fixtures` instead, so the agents use the page objects too. The seed is an ordinary test and also runs with the rest of the suite.
+Once the shared fixtures exist (step 13), import `test` and `expect` from `./support/fixtures` instead, so the agents use the page objects too. The seed is an ordinary test and also runs with the rest of the suite.
 
 **Use them**
 1. Restart Claude Code so it loads `.mcp.json` and the new subagents, and approve the `playwright-test` MCP server when asked.
@@ -140,11 +141,79 @@ Once the shared fixtures exist (step 12), import `test` and `expect` from `./sup
 
 > Re-run `npx playwright init-agents --loop=claude` after upgrading Playwright, so the agent definitions match the new version.
 
-In this project, the test plan and tests (steps 8–16) were written by working with Claude Code directly. The agents are an alternative way to do those steps.
+In this project, the test plan and tests (steps 9–17) were written by working with Claude Code directly. The agents are an alternative way to do those steps.
 
 ---
 
-## 5. Point Playwright at the app
+## 5. Add Playwright CLI and skills (optional)
+
+[Playwright CLI](https://www.npmjs.com/package/@playwright/cli) (`playwright-cli`) drives a real browser from the command line: `open`, `goto`, `snapshot`, `click e15`, `fill`, `screenshot`, tracing, request mocking, sessions and more. Its **skill** teaches Claude Code those commands, so the agent can explore the app, debug a failing test or check a fix in the browser by running shell commands. It's a lighter alternative to wiring up a browser MCP server.
+
+**1. Install the CLI**
+
+Either install it globally:
+
+```bash
+npm install -g @playwright/cli@latest
+playwright-cli --version
+```
+
+or use the copy built into the project's Playwright (1.59 or newer) without installing anything:
+
+```bash
+npx --no-install playwright --version   # must be 1.59+
+npx playwright cli --help
+```
+
+With the local copy, write `npx playwright cli` wherever this guide says `playwright-cli`.
+
+**2. Install the skill**
+
+From the repo root:
+
+```bash
+playwright-cli install --skills
+```
+
+This adds `.claude/skills/playwright-cli/`:
+
+| File | Content |
+|---|---|
+| `SKILL.md` | command reference and workflows the agent reads |
+| `references/*.md` | deeper guides: element attributes, Playwright tests, request mocking, running code, sessions, storage state, test generation, tracing, video recording, PR attachments |
+
+Options: `--skills=agents` installs it for other coding agents instead of Claude Code, and `--global` (`-g`) installs it into your home directory, so every project gets it.
+
+**3. Ignore its output folder**
+
+The CLI saves snapshots, screenshots and session data to `.playwright-cli/`. Keep it out of Git, because it can contain cookies or other credentials:
+
+```gitignore
+# Playwright CLI output (may contain credentials)
+.playwright-cli/
+```
+
+**4. Use it**
+
+Restart Claude Code so it picks up the skill, start the app (`npm start`), and ask in plain language, for example:
+- "Use playwright-cli to open http://localhost:3000, add a Margherita Pizza to the cart and show me a snapshot"
+- "Use playwright-cli to reproduce the failing UI-CART-04 test and tell me what the page shows"
+
+Or run it yourself:
+
+```bash
+playwright-cli open http://localhost:3000
+playwright-cli snapshot          # accessibility tree; elements get refs like e20
+playwright-cli click e20         # click by ref
+playwright-cli screenshot
+playwright-cli close
+```
+
+Commit `.claude/skills/playwright-cli/` if the whole team should get the skill. Leave it uncommitted if it's just for you.
+
+---
+
+## 6. Point Playwright at the app
 
 In `playwright.config.ts`, uncomment and set the following:
 
@@ -171,7 +240,7 @@ npm pkg set scripts.test:e2e="playwright test"
 
 ---
 
-## 6. Replace the example with a smoke test
+## 7. Replace the example with a smoke test
 
 Delete `tests/example.spec.ts`, which tests playwright.dev, and add `tests/smoke.spec.ts` with one UI check and one API check:
 
@@ -200,7 +269,7 @@ git commit -m "Add Playwright e2e test setup"
 
 ---
 
-## 7. Publish to your own GitHub repo
+## 8. Publish to your own GitHub repo
 
 The clone's `origin` points to the original author's repo, so don't push there. Instead:
 
@@ -223,7 +292,7 @@ git remote -v
 
 ---
 
-## 8. Explore the app
+## 9. Explore the app
 
 Before planning tests, learn what the app does. Two complementary ways:
 
@@ -244,7 +313,7 @@ Before planning tests, learn what the app does. Two complementary ways:
 
 ---
 
-## 9. Write the test plan
+## 10. Write the test plan
 
 Create `TEST_PLAN.md` at the repo root. Sections:
 
@@ -261,7 +330,7 @@ Create `TEST_PLAN.md` at the repo root. Sections:
 
 ---
 
-## 10. Add a file plan
+## 11. Add a file plan
 
 Add **§9 File plan** to `TEST_PLAN.md`, so every test case has a home before any code is written:
 
@@ -288,7 +357,7 @@ It also includes:
 
 ---
 
-## 11. Decide where the tests live
+## 12. Decide where the tests live
 
 **Decision:** keep the tests in the same repo as the app.
 
@@ -300,7 +369,7 @@ A separate repo only makes sense for testing deployed environments, for one suit
 
 ---
 
-## 12. Implement the first spec (menu)
+## 13. Implement the first spec (menu)
 
 Build only the support code the first spec needs:
 
@@ -326,7 +395,7 @@ npx playwright test tests/ui/menu.spec.ts --repeat-each=3
 
 ---
 
-## 13. Review and refine the first spec
+## 14. Review and refine the first spec
 
 Review your own tests critically. The fixes we made:
 
@@ -342,7 +411,7 @@ Review your own tests critically. The fixes we made:
 
 ---
 
-## 14. Create CLAUDE.md and coding standards
+## 15. Create CLAUDE.md and coding standards
 
 Run `/init` in Claude Code to create `CLAUDE.md`, then edit it to cover:
 - **Commands:** start the app; run tests by file, by ID (`--grep`) or by tag; reports; type-check command
@@ -360,9 +429,9 @@ Run `/init` in Claude Code to create `CLAUDE.md`, then edit it to cover:
 
 ---
 
-## 15. Implement the rest of the plan
+## 16. Implement the rest of the plan
 
-### 15.1 Probe the API first
+### 16.1 Probe the API first
 
 Tests for suspected defects must match what the app *really* does, so probe with `curl` before writing them:
 
@@ -375,13 +444,13 @@ curl -s -o /dev/null -w "%{http_code}\n" "$B/api/orders/order-001?x=1"          
 curl -s -i -X OPTIONS $B/api/orders | head -6                                                                    # CORS headers
 ```
 
-### 15.2 Install the accessibility scanner
+### 16.2 Install the accessibility scanner
 
 ```bash
 npm i -D @axe-core/playwright
 ```
 
-### 15.3 Finish the support layer
+### 16.3 Finish the support layer
 
 | File | Adds |
 |---|---|
@@ -393,7 +462,7 @@ npm i -D @axe-core/playwright
 | `support/pages/order-management.section.ts` | `lookUp()`, `field(label)`, status badge, item rows, action buttons |
 | `support/fixtures.ts` | adds `orderForm`, `orderMgmt`, `ordersApi` |
 
-### 15.4 Write the specs
+### 16.4 Write the specs
 
 | Folder | Specs |
 |---|---|
@@ -411,7 +480,7 @@ Techniques used:
 - **Accessibility:** `new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()`, failing only on serious or critical issues
 - **Known defects:** assert the correct behaviour, with `test.fail(true, 'Known defect TEST_PLAN §5.x: …')`
 
-### 15.5 Configure projects and scripts
+### 16.5 Configure projects and scripts
 
 `playwright.config.ts`:
 
@@ -439,9 +508,9 @@ npm pkg set scripts.test:api="playwright test --project=api" \
 
 ---
 
-## 16. Stabilize and verify
+## 17. Stabilize and verify
 
-### 16.1 Run, fix, repeat
+### 17.1 Run, fix, repeat
 
 ```bash
 npx playwright test --reporter=line --repeat-each=3
@@ -456,7 +525,7 @@ Problems found and fixed:
 | Dark-theme axe scan failed now and then | 0.3 s CSS colour transitions; axe measured mid-fade | Wait until `document.getAnimations()` are no longer running before scanning |
 | XSS check depended on timing | `onerror` fires asynchronously | Assert structurally: no `<img>` element inside the details panel |
 
-### 16.2 Type-check
+### 17.2 Type-check
 
 There's no `tsconfig.json`, so pass the options on the command line:
 
@@ -465,7 +534,7 @@ npx tsc --noEmit --strict --types node --target es2022 --module nodenext \
   --moduleResolution nodenext --skipLibCheck --lib es2022,dom $(find tests -name '*.ts') playwright.config.ts
 ```
 
-### 16.3 Make sure expected failures fail for the right reason
+### 17.3 Make sure expected failures fail for the right reason
 
 `test.fail()` passes on *any* failure, typos included. Temporarily replace it with a no-op in throwaway copies, run them, and read the real errors:
 
@@ -484,14 +553,14 @@ Each one should fail on the intended assertion (e.g. `Expected: 400, Received: 2
 
 ---
 
-## 17. Update the docs
+## 18. Update the docs
 
 - **TEST_PLAN.md:** set the status to *Implemented*, record the confirmed defects and new findings (heading contrast, keyboard focus loss, stack trace on 500), and update §9 to match the code you actually wrote.
 - **CLAUDE.md:** new scripts and projects, fixtures and helpers, the transition and whitespace notes, the corrected type-check command (`--types node`), and the line-ending note.
 
 ---
 
-## 18. Commit, push and merge
+## 19. Commit, push and merge
 
 Work on a branch and commit in logical pieces:
 
@@ -527,7 +596,7 @@ git push origin main
 
 ---
 
-## 19. Final result
+## 20. Final result
 
 ```
 awesome-pizza/
@@ -562,7 +631,7 @@ npm run report                        # HTML report
 
 ---
 
-## 20. Add Swagger UI API docs
+## 21. Add Swagger UI API docs
 
 No new npm packages are needed: a hand-written OpenAPI spec, plus a Swagger UI page loaded from a pinned CDN version.
 
@@ -595,7 +664,7 @@ Also fixed along the way: UI-NTF-01 was flaky because `page.clock.install()` kee
 
 ---
 
-## 21. Add a Bruno collection
+## 22. Add a Bruno collection
 
 [Bruno](https://www.usebruno.com/) keeps API requests as plain-text `.bru` files in the repo, so they're versioned with the code.
 
