@@ -88,4 +88,4 @@ These follow the existing code. Match the surrounding file when in doubt.
 
 ## Git
 
-`origin` is the user's fork (`ViktorVakareev/awesome-pizza`); `upstream` is the original (`alexhddev/awesome-pizza`). Push to `origin` only.
+`origin` is the user's fork (`ViktorVakareev/pizza-app-playwright-tests`); `upstream` is the original (`alexhddev/awesome-pizza`). Push to `origin` only.

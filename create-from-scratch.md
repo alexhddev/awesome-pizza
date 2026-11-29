@@ -67,8 +67,8 @@ gh auth status
 The system under test is the Awesome Pizza app: an Express API (`api/server.ts`) that also serves a vanilla-JS UI (`ui/`) on port 3000.
 
 ```bash
-git clone https://github.com/alexhddev/awesome-pizza.git
-cd awesome-pizza
+git clone https://github.com/alexhddev/awesome-pizza.git pizza-app-playwright-tests
+cd pizza-app-playwright-tests
 npm install
 npm start          # http://localhost:3000
 ```
@@ -274,12 +274,12 @@ git commit -m "Add Playwright e2e test setup"
 
 The clone's `origin` points to the original author's repo, so don't push there. Instead:
 
-1. **Fork** `alexhddev/awesome-pizza` on GitHub (or create an empty public repo named `awesome-pizza`).
+1. **Fork** `alexhddev/awesome-pizza` on GitHub and rename the fork to `pizza-app-playwright-tests` (**Settings → General → Repository name**), or create an empty public repo with that name. The new name says what the repo holds: Playwright tests for a pizza app.
 2. Repoint the remotes so the original stays available as `upstream`:
 
 ```bash
 git remote rename origin upstream
-git remote add origin https://github.com/<your-user>/awesome-pizza.git
+git remote add origin https://github.com/<your-user>/pizza-app-playwright-tests.git
 git push -u origin main
 ```
 
@@ -287,7 +287,7 @@ Check:
 
 ```bash
 git remote -v
-#   origin    https://github.com/<your-user>/awesome-pizza.git
+#   origin    https://github.com/<your-user>/pizza-app-playwright-tests.git
 #   upstream  https://github.com/alexhddev/awesome-pizza.git
 ```
 
@@ -600,7 +600,7 @@ git push origin main
 ## 20. Final result
 
 ```
-awesome-pizza/
+pizza-app-playwright-tests/
 ├── api/ ui/ model/                 # the app (unchanged)
 ├── playwright.config.ts            # projects: api, chromium, mobile
 ├── TEST_PLAN.md                    # plan, defects, file plan

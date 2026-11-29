@@ -1,5 +1,5 @@
 {
-  "name": "awesome-pizza",
+  "name": "pizza-app-playwright-tests",
   "version": "1.0.0",
   "description": "",
   "main": "index.js",
@@ -16,16 +16,16 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/alexhddev/awesome-pizza.git"
+    "url": "git+https://github.com/ViktorVakareev/pizza-app-playwright-tests.git"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "bugs": {
-    "url": "https://github.com/alexhddev/awesome-pizza/issues"
+    "url": "https://github.com/ViktorVakareev/pizza-app-playwright-tests/issues"
   },
-  "homepage": "https://github.com/alexhddev/awesome-pizza#readme",
+  "homepage": "https://github.com/ViktorVakareev/pizza-app-playwright-tests#readme",
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.65.1",

@@ -262,7 +262,7 @@ Status: items 1–7, 10 and 12 are confirmed by Playwright tests marked `test.fa
 ### 9.1 Folder structure
 
 ```
-awesome-pizza/
+pizza-app-playwright-tests/
 ├── playwright.config.ts            # projects: api, chromium, mobile (see 9.4)
 ├── TEST_PLAN.md
 └── tests/

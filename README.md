@@ -1,4 +1,10 @@
-# Awesome Pizza API
+# Pizza App Playwright Tests
+
+Playwright + TypeScript test suite for a small Express/vanilla JS pizza-ordering app: UI, API, E2E, accessibility (axe), mobile and security tests built from a written test plan, plus Vitest unit tests, a Bruno API collection and Swagger docs. Known app defects are documented as expected-failure tests.
+
+**Topics:** `playwright` · `typescript` · `test-automation` · `e2e-testing` · `api-testing` · `vitest` · `unit-testing` · `bruno` · `swagger` · `openapi` · `accessibility-testing` · `axe-core` · `page-object-model` · `express` · `nodejs` · `qa` · `test-plan` · `security-testing` · `claude-code`
+
+## The App
 
 A RESTful API for managing daily menu and pizza orders built with Express.js and TypeScript.
 
