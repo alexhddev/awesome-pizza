@@ -30,6 +30,7 @@ Each step shows **what** was done, the **commands**, and **why** where it matter
 20. [Final result](#20-final-result)
 21. [Add Swagger UI API docs](#21-add-swagger-ui-api-docs)
 22. [Add a Bruno collection](#22-add-a-bruno-collection)
+23. [Add unit tests with Vitest](#23-add-unit-tests-with-vitest)
 
 ---
 
@@ -708,3 +709,90 @@ npm run test:bruno -- --env-var baseUrl=http://localhost:3456    # another port
 Or open the `bruno/` folder in the Bruno app and pick the **local** environment.
 
 > `@usebruno/cli` brings in dev-only dependencies that `npm audit` flags. npm's suggested fix downgrades the CLI (a breaking change), so they were left as they are.
+
+---
+
+## 23. Add unit tests with Vitest
+
+Playwright tests the app from the outside. Unit tests check the server-side helpers directly: no server, no browser, and the whole set runs in about a second.
+
+**Choose what to unit-test.** Good candidates are plain functions with many edge cases:
+- `api/database.ts`: `generateOrderId`, `findOrderById`, `updateOrderById` and `addOrder`. They can be tested as they are.
+- The order validation in `api/server.ts`. It was written inline in the POST and PUT handlers, so it is moved into a module first (see below).
+
+The front-end `ui/script.js` is left out: it's a browser script with globals and no exports, and the Playwright UI tests already cover it.
+
+**1. Install Vitest and add a script**
+
+```bash
+npm i -D vitest@^3
+npm pkg set scripts.test:unit="vitest run"
+```
+
+**2. Configure it** in `vitest.config.ts`:
+
+```ts
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  test: {
+    include: ['tests/unit/**/*.test.ts'],
+    // Undo vi.spyOn() mocks (Date.now, Math.random) after every test.
+    restoreMocks: true,
+  },
+});
+```
+
+**3. Keep Playwright away from the unit tests.** Playwright's default pattern also matches `*.test.ts`, so the `chromium` project would try to run them. Add `tests/unit/` to its `testIgnore` in `playwright.config.ts`:
+
+```ts
+testIgnore: [/.*\.api\.spec\.ts/, /responsive\.spec\.ts/, /[\/]unit[\/]/],
+```
+
+The `[\/]` matches both `/` and Windows `\` path separators.
+
+**4. Extract the validation.** Create `api/validation.ts` with `validateNewOrder(body)` (POST) and `validateOrderUpdate(body)` (PUT). Each returns `{ ok: true, value }` or `{ ok: false, message }`, and the messages are in `VALIDATION_MESSAGES`. The handlers then shrink to:
+
+```ts
+const validation = validateNewOrder(req.body);
+if (!validation.ok) {
+    return res.status(400).json({ success: false, error: 'Bad request', message: validation.message });
+}
+```
+
+Move the rules **unchanged**, known defects included. The unit tests document those defects; they don't fix them. Re-run the Playwright and Bruno suites afterwards to show the API behaves exactly as before.
+
+**5. Write the tests** in `tests/unit/` (`*.test.ts`, IDs from TEST_PLAN §4.12):
+
+| File | Covers |
+|---|---|
+| `database.test.ts` | UNIT-DB-01…13: the id format with `Date.now`/`Math.random` stubbed, exact-match lookup, merge-only updates (unknown id → `null`, other orders untouched), and `addOrder` |
+| `validation.test.ts` | UNIT-VAL-01…14: tables of invalid senders, contents, items and statuses, each with its exact message; POST ignores `status`/`id`; PUT can't change the id; the first problem wins |
+
+Tips:
+- `api/database.ts` keeps orders in a module-level array. Load a fresh copy for each test so changes don't leak between tests:
+
+  ```ts
+  type Database = typeof import('../../api/database');
+  let db: Database;
+
+  beforeEach(async () => {
+    vi.resetModules();
+    db = await vi.importActual<Database>('../../api/database');
+  });
+  ```
+
+  A plain `await import('../../api/database')` works at runtime but fails the strict `nodenext` type check (it wants a `.js` extension).
+- Stub time and randomness with `vi.spyOn(Date, 'now').mockReturnValue(...)` and `vi.spyOn(Math, 'random')`; `restoreMocks` undoes the stubs after each test.
+- Mark tests for known defects with `it.fails(...)`, Vitest's equivalent of `test.fail()`. As in step 17.3, temporarily change them to `it(...)` once, to see each one fail for the right reason.
+
+**6. Run them**
+
+```bash
+npm run test:unit      # 33 tests, about 1-2 s
+npx vitest             # watch mode while editing
+```
+
+The unit tests found two new defects, now in TEST_PLAN §5:
+- **5.13:** a `null` order item makes the API answer 500 instead of 400.
+- **5.14:** two orders created in the same millisecond get the same id 1 time in 1000.

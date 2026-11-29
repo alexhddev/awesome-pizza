@@ -43,10 +43,10 @@ export default defineConfig({
       name: 'api',
       testMatch: /.*\.api\.spec\.ts/,
     },
-    /* Browser tests (UI, e2e, security, smoke). */
+    /* Browser tests (UI, e2e, security, smoke). tests/unit/ belongs to Vitest. */
     {
       name: 'chromium',
-      testIgnore: [/.*\.api\.spec\.ts/, /responsive\.spec\.ts/],
+      testIgnore: [/.*\.api\.spec\.ts/, /responsive\.spec\.ts/, /[\\/]unit[\\/]/],
       use: { ...devices['Desktop Chrome'] },
     },
     /* Mobile layout checks only. */

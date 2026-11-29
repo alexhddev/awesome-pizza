@@ -39,7 +39,7 @@ Seeded orders: `order-001` (RECEIVED), `order-002` (DELIVERING), `order-003` (DE
 
 ## 2. Scope
 
-**In scope:** UI end-to-end flows, REST API functional and negative tests, auth endpoints, UI/API consistency, basic accessibility, responsive layout, theme persistence, and selected security checks.
+**In scope:** unit tests for the server-side data and validation helpers, UI end-to-end flows, REST API functional and negative tests, auth endpoints, UI/API consistency, basic accessibility, responsive layout, theme persistence, and selected security checks.
 
 **Out of scope (for now):** load/performance testing, cross-browser beyond Chromium (Firefox and WebKit can be enabled later in `playwright.config.ts`), visual pixel-diff baselines, and persistence (the app has no database).
 
@@ -194,6 +194,19 @@ Priority: **P1** = critical path / smoke, **P2** = important, **P3** = edge case
 | E2E-02 | Place order in the UI → check it through the API with `GET /api/orders/:id` | P1 |
 | E2E-03 | Create an order through the API → look it up in the UI → cancel it → API shows CANCELED | P2 |
 
+### 4.12 Unit — data and validation helpers (Vitest)
+
+These run in milliseconds with no server or browser. Validation lives in `api/validation.ts` (moved out of the route handlers unchanged), so every rule can be checked from a table of cases; the API tests in §4.2–4.4 still check the wiring.
+
+| ID | Case | Expected | Pri |
+|---|---|---|---|
+| UNIT-DB-01…03 | `generateOrderId()` | `order-<Date.now()>-<0…999>`; exact output with `Date.now`/`Math.random` stubbed | P2 |
+| UNIT-DB-04…05 | `findOrderById()` | Seeded order returned; unknown, wrong-case and partial ids → `undefined` | P2 |
+| UNIT-DB-06…10 | `updateOrderById()` | Merges only the given fields; unknown id → `null` and nothing changes; other orders untouched | P1 |
+| UNIT-DB-11…13 | `addOrder()` | Assigns an id, appends and is findable; input not mutated; each test starts from the seeded data | P2 |
+| UNIT-VAL-01…06 | `validateNewOrder()` (POST) | Trims sender, drops `status`/`id` from the body; each invalid sender, contents and item → its exact message; first problem wins | P1 |
+| UNIT-VAL-07…14 | `validateOrderUpdate()` (PUT) | Returns only the fields sent; all 4 statuses accepted, anything else (incl. wrong case) rejected; `id` cannot be changed; first problem wins | P1 |
+
 ---
 
 ## 5. Risks & suspected defects to confirm
@@ -213,15 +226,17 @@ These came from reading the code and exploring the app. Write tests that **docum
 11. **Keyboard focus is lost after + / − / Remove.** The menu and cart are re-rendered with `innerHTML`, so focus jumps back to the page start after every click. Ordering by keyboard still works (UI-A11Y-02) but is tedious.
 
 12. **POST without a JSON body → 500.** If the body is missing or the `Content-Type` is not JSON, `req.body` is `undefined`, destructuring it throws, and the API answers 500 "Failed to create order" instead of a 400 validation error. Found when a REST client sent Create Order without the JSON header.
+13. **`null` order item → 500.** `contents: [null]` (POST or PUT) makes the item check throw, and the API answers 500 instead of 400 "Each order item must have a valid name". Found by the unit tests.
+14. **Order ids can collide.** `generateOrderId()` is `order-<milliseconds>-<0…999>`, so two orders created in the same millisecond share an id 1 time in 1000, and `findOrderById` then returns the older one. Found by the unit tests.
 
-Status: items 1–7, 10 and 12 are confirmed by tests marked `test.fail()`. Items 8, 9 and 11 are notes, not tests.
+Status: items 1–7, 10 and 12 are confirmed by Playwright tests marked `test.fail()`; items 4, 12, 13 and 14 by unit tests marked `it.fails()`. Items 8, 9 and 11 are notes, not tests.
 
 ---
 
 ## 6. Environment & execution
 
 - Start the app: `npm start`. `playwright.config.ts` starts it automatically through `webServer` and reuses a running server outside CI.
-- Run all tests: `npm run test:e2e`. Smoke only: `npx playwright test --grep @smoke`.
+- Run all tests: `npm run test:e2e`. Smoke only: `npx playwright test --grep @smoke`. Unit tests: `npm run test:unit` (Vitest, no server needed).
 - Reports: HTML report in `playwright-report/`, with traces on first retry.
 - Manual / exploratory API testing: the Bruno collection in `bruno/` (open the folder in Bruno, or run `npm run test:bruno` with the app running). It covers the API cases from §4.1–4.5 and records the §5 API defects as current behaviour.
 - CI (proposed): GitHub Actions on push/PR. Install Chromium, run the `@smoke` tests and then the full suite, and upload the report as an artifact.
@@ -273,6 +288,9 @@ awesome-pizza/
     │   ├── xss.spec.ts
     │   └── business-rules.spec.ts
     ├── smoke.spec.ts               # Existing; tag @smoke, keep as the quick health check
+    ├── unit/                       # Vitest, not Playwright: *.test.ts, no server or browser
+    │   ├── database.test.ts        # api/database.ts helpers
+    │   └── validation.test.ts      # api/validation.ts (POST/PUT body rules)
     └── support/                    # Shared code, not tests
         ├── fixtures.ts             # Extended `test` exposing page objects + api client
         ├── api/
@@ -312,6 +330,8 @@ awesome-pizza/
 | `security/xss.spec.ts` | §5 item 1 | `@security` |
 | `security/business-rules.spec.ts` | §5 items 2–6 | `@security` |
 | `smoke.spec.ts` | existing two checks | `@smoke` |
+| `unit/database.test.ts` | UNIT-DB-01…13, §5 item 14 | Vitest |
+| `unit/validation.test.ts` | UNIT-VAL-01…14, §5 items 4, 12, 13 | Vitest |
 
 **Tests for suspected defects (§5):** write them with the *correct* expected behaviour and mark them `test.fail()` with a link to the bug. The suite stays green, and Playwright flags the test as soon as the bug is fixed.
 
@@ -332,8 +352,9 @@ awesome-pizza/
 
 - `playwright.config.ts` projects:
   - `api`: `testMatch: /.*\.api\.spec\.ts/`, no browser device
-  - `chromium`: `testIgnore: /.*\.api\.spec\.ts/`, Desktop Chrome
+  - `chromium`: ignores `*.api.spec.ts`, `responsive.spec.ts` and `tests/unit/`, Desktop Chrome
   - `mobile`: `testMatch: /responsive\.spec\.ts/`, Pixel 5
 - `package.json` scripts: `test:api` (`--project=api`), `test:ui` (`--project=chromium --project=mobile`), `test:smoke` (`--grep @smoke`), `test:security` (`--grep @security`), `report` (`playwright show-report`).
 - Dev dependency: `@axe-core/playwright` (for accessibility).
+- Unit tests: `vitest.config.ts` includes only `tests/unit/**/*.test.ts`; run with `npm run test:unit`.
 - Later: `.github/workflows/playwright.yml` (see §6).

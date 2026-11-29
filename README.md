@@ -37,6 +37,7 @@ The server will start on `http://localhost:3000`
 - `npm run dev` - Start development server with hot reload
 - `npm start` - Start production server
 - `npm run build` - Build TypeScript to JavaScript
+- `npm run test:unit` - Run the Vitest unit tests (no server needed)
 
 ## API Endpoints
 
@@ -215,6 +216,27 @@ Common HTTP status codes:
 ## Development
 
 The API uses an in-memory database for simplicity. Data will be reset when the server restarts. For production use, consider integrating with a persistent database like PostgreSQL or MongoDB.
+
+## Unit Tests
+
+Unit tests for the server-side helpers use [Vitest](https://vitest.dev/). They import the modules directly, so they need no running server or browser and finish in a second or two.
+
+```bash
+npm install          # installs vitest (a dev dependency)
+npm run test:unit    # run once
+npx vitest           # watch mode
+```
+
+| File | What it tests |
+|---|---|
+| `tests/unit/database.test.ts` | `api/database.ts`: order id format, lookup, merge-only updates, adding orders |
+| `tests/unit/validation.test.ts` | `api/validation.ts`: every POST and PUT body rule and its error message |
+
+- Configuration is in `vitest.config.ts`, which only picks up `tests/unit/**/*.test.ts`. Playwright ignores that folder.
+- Order validation lives in `api/validation.ts` (`validateNewOrder`, `validateOrderUpdate`); the route handlers in `api/server.ts` call it and turn a failure into a 400.
+- Tests named `§5.x` cover known defects from `TEST_PLAN.md` and are marked `it.fails()`. They pass while the bug exists; once it's fixed, Vitest reports them as failing, so remove `.fails`.
+
+The Playwright end-to-end, UI and API suites, and the Bruno collection, are described in `CLAUDE.md` and `TEST_PLAN.md`.
 
 ## Testing the API
 

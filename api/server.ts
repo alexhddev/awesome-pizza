@@ -1,7 +1,7 @@
 import express, { Request, Response, NextFunction } from 'express';
 import path from 'path';
-import { order } from '../model/Model';
 import { dailyMenu, findOrderById, addOrder, updateOrderById } from './database';
+import { validateNewOrder, validateOrderUpdate } from './validation';
 
 // Token payload: base64({"role":"admin"})
 // To generate: Buffer.from(JSON.stringify({ role: 'admin' })).toString('base64')
@@ -104,49 +104,20 @@ app.get('/api/orders/:id', (req, res) => {
 // POST /api/orders - Create a new order
 app.post('/api/orders', (req, res) => {
     try {
-        const { sender, contents } = req.body;
-
-        // Validation
-        if (!sender || typeof sender !== 'string' || sender.trim() === '') {
+        const validation = validateNewOrder(req.body);
+        if (!validation.ok) {
             return res.status(400).json({
                 success: false,
                 error: 'Bad request',
-                message: 'Order sender is required and must be a non-empty string'
+                message: validation.message
             });
-        }
-
-        if (!contents || !Array.isArray(contents) || contents.length === 0) {
-            return res.status(400).json({
-                success: false,
-                error: 'Bad request',
-                message: 'Order contents are required and must be a non-empty array'
-            });
-        }
-
-        // Validate each item in contents
-        for (const item of contents) {
-            if (!item.name || typeof item.name !== 'string' || item.name.trim() === '') {
-                return res.status(400).json({
-                    success: false,
-                    error: 'Bad request',
-                    message: 'Each order item must have a valid name'
-                });
-            }
-
-            if (!item.quantity || typeof item.quantity !== 'number' || item.quantity <= 0) {
-                return res.status(400).json({
-                    success: false,
-                    error: 'Bad request',
-                    message: 'Each order item must have a valid quantity (positive number)'
-                });
-            }
         }
 
         // Create new order with default status
         const orderData = {
-            sender: sender.trim(),
+            sender: validation.value.sender,
             status: 'RECEIVED' as const,
-            contents: contents
+            contents: validation.value.contents
         };
 
         const newOrder = addOrder(orderData);
@@ -169,7 +140,6 @@ app.post('/api/orders', (req, res) => {
 app.put('/api/orders/:id', (req, res) => {
     try {
         const { id } = req.params;
-        const { sender, status, contents } = req.body;
 
         if (!id) {
             return res.status(400).json({
@@ -190,63 +160,17 @@ app.put('/api/orders/:id', (req, res) => {
         }
 
         // Validate optional fields if provided
-        const updateData: Partial<order> = {};
-
-        if (sender !== undefined) {
-            if (typeof sender !== 'string' || sender.trim() === '') {
-                return res.status(400).json({
-                    success: false,
-                    error: 'Bad request',
-                    message: 'Order sender must be a non-empty string'
-                });
-            }
-            updateData.sender = sender.trim();
-        }
-
-        if (status !== undefined) {
-            const validStatuses = ['RECEIVED', 'DELIVERING', 'DELIVERED', 'CANCELED'];
-            if (!validStatuses.includes(status)) {
-                return res.status(400).json({
-                    success: false,
-                    error: 'Bad request',
-                    message: `Status must be one of: ${validStatuses.join(', ')}`
-                });
-            }
-            updateData.status = status;
-        }
-
-        if (contents !== undefined) {
-            if (!Array.isArray(contents) || contents.length === 0) {
-                return res.status(400).json({
-                    success: false,
-                    error: 'Bad request',
-                    message: 'Order contents must be a non-empty array'
-                });
-            }
-
-            // Validate each item in contents
-            for (const item of contents) {
-                if (!item.name || typeof item.name !== 'string' || item.name.trim() === '') {
-                    return res.status(400).json({
-                        success: false,
-                        error: 'Bad request',
-                        message: 'Each order item must have a valid name'
-                    });
-                }
-
-                if (!item.quantity || typeof item.quantity !== 'number' || item.quantity <= 0) {
-                    return res.status(400).json({
-                        success: false,
-                        error: 'Bad request',
-                        message: 'Each order item must have a valid quantity (positive number)'
-                    });
-                }
-            }
-            updateData.contents = contents;
+        const validation = validateOrderUpdate(req.body);
+        if (!validation.ok) {
+            return res.status(400).json({
+                success: false,
+                error: 'Bad request',
+                message: validation.message
+            });
         }
 
         // Update the order
-        const updatedOrder = updateOrderById(id, updateData);
+        const updatedOrder = updateOrderById(id, validation.value);
 
         if (!updatedOrder) {
             return res.status(500).json({

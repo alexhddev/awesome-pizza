@@ -14,6 +14,8 @@ npm start                                   # run app on http://localhost:3000 (
 PORT=3456 npx playwright test               # run against a fresh server on another port
 npm run test:e2e                            # all tests, all projects
 npm run test:api                            # API project only (no browser)
+npm run test:unit                           # Vitest unit tests in tests/unit/ (no server, no browser)
+npx vitest                                  # unit tests in watch mode
 npm run test:ui                             # browser projects (chromium + mobile)
 npm run test:smoke                          # @smoke tag; also test:security for @security
 npx playwright test tests/ui/menu.spec.ts   # one file
@@ -28,12 +30,13 @@ npm run report                              # open last HTML report
 - `playwright.config.ts` starts the app through `webServer` and **reuses an already-running server on :3000** outside CI. If a stale server is running old code, stop it before testing.
 - There is no build step, no linter and no `tsconfig.json`; Playwright and `tsx` transpile TypeScript directly. To type-check test files:
   `npx tsc --noEmit --strict --types node --target es2022 --module nodenext --moduleResolution nodenext --skipLibCheck --lib es2022,dom <files>`
-- Projects in `playwright.config.ts`: `api` runs `*.api.spec.ts`, `mobile` (Pixel 5) runs only `responsive.spec.ts`, and `chromium` runs everything else.
+- Projects in `playwright.config.ts`: `api` runs `*.api.spec.ts`, `mobile` (Pixel 5) runs only `responsive.spec.ts`, and `chromium` runs everything else except `tests/unit/`, which belongs to Vitest (`vitest.config.ts`). Playwright's default pattern also matches `*.test.ts`, so keep that ignore if you move unit tests.
 - The README mentions `npm run dev` and `npm run build`; they do not exist.
 
 ## App architecture
 
 - `api/server.ts` — the single Express app. Serves `ui/` statically **and** the REST API: `GET /api/daily-menu`, `GET|PUT /api/orders/:id`, `POST /api/orders`, plus auth demo routes `/api/protected` (exact hardcoded bearer token) and `/api/admin` (base64-decodes the bearer token as JSON and checks `role === "admin"`). Tokens are in `requests.http`.
+- `api/validation.ts` — `validateNewOrder` (POST) and `validateOrderUpdate` (PUT) return `{ ok: true, value }` or `{ ok: false, message }`; the handlers turn a failure into a 400. Error messages live in `VALIDATION_MESSAGES`. Change validation rules here, not in `server.ts`.
 - `swagger.json` — hand-written OpenAPI 3.0 spec, served at `/api-docs/swagger.json` and rendered by `ui/api-docs.html` (Swagger UI from a pinned CDN version) at `/api-docs`. **Update it whenever a route, validation rule or message changes**; `tests/api/docs.api.spec.ts` checks it lists exactly the implemented operations.
 - `bruno/` — Bruno API collection (44 requests, 83 tests), run with `@usebruno/cli`. Each folder creates its own orders and keeps their ids in runtime vars (`bru.setVar`); the seeded orders are only read. `Known Defects` asserts *current* buggy behaviour (it fails once a defect is fixed; update it then). The `.bru` files are hand-maintained: keep them in step with route, validation and message changes, alongside `swagger.json`.
 - `api/database.ts` — **in-memory** menu (5 pizzas) and orders, seeded with `order-001` (RECEIVED), `order-002` (DELIVERING), `order-003` (DELIVERED). State is shared across all tests in a run and resets only when the server restarts. New IDs: `order-<timestamp>-<rand>`.
@@ -53,7 +56,8 @@ npm run report                              # open last HTML report
 - The app uses 0.3 s CSS colour transitions. Before measuring colours (axe, screenshots) after a theme toggle, wait until `document.getAnimations()` are no longer running.
 - Order-details item rows render as `Name ×N`, with a space after whitespace normalization.
 - Use `page.route` to simulate API and asset failures. Use web-first assertions (and `expect.poll` for DOM properties such as image `naturalWidth`); do not use fixed sleeps.
-- Tests for the suspected defects in TEST_PLAN §5 should assert the *correct* behaviour and be marked `test.fail()`.
+- Tests for the suspected defects in TEST_PLAN §5 should assert the *correct* behaviour and be marked `test.fail()` (Playwright) or `it.fails()` (Vitest).
+- Unit tests (`tests/unit/*.test.ts`) import from `vitest` and test `api/` modules directly. `api/database.ts` holds module-level state, so load it fresh per test (`vi.resetModules()` + `vi.importActual`); a plain dynamic `import()` fails the `nodenext` type check. Stub `Date.now`/`Math.random` with `vi.spyOn` (`restoreMocks` undoes them).
 
 ## TypeScript coding standards
 
@@ -68,7 +72,7 @@ These follow the existing code. Match the surrounding file when in doubt.
 **Naming**
 - New types, interfaces and classes: `PascalCase` (`MenuEntry`, `MenuSection`). The existing model types `menu_entry` / `order` in `model/Model.ts` are snake_case and imported by the API; don't rename them unless asked.
 - Variables and functions: `camelCase`. Module-level constant tables: `UPPER_SNAKE_CASE` with `as const` (`MENU_ITEMS`, `UI_MESSAGES`).
-- File names are kebab-case, with a role suffix in tests: `*.spec.ts` (browser), `*.api.spec.ts` (API only), `*.section.ts` / `*.component.ts` (page objects).
+- File names are kebab-case, with a role suffix in tests: `*.spec.ts` (browser), `*.api.spec.ts` (API only), `*.test.ts` (Vitest unit), `*.section.ts` / `*.component.ts` (page objects).
 
 **App code (`api/`)**
 - Each route handler wraps its body in `try/catch`, returns early on validation failures with `return res.status(4xx).json(...)`, and always responds with `{ success, data?, error?, message }`. `error` is the short HTTP label (`'Bad request'`, `'Not found'`) and `message` is the human-readable detail.
