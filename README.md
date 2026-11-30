@@ -244,6 +244,17 @@ npx vitest           # watch mode
 
 The Playwright end-to-end, UI and API suites, and the Bruno collection, are described in `CLAUDE.md` and `TEST_PLAN.md`.
 
+## Gherkin Scenarios
+
+`features/` describes the main business rules in Gherkin, for readers who don't read code:
+
+| File | Covers |
+|---|---|
+| `features/order-lifecycle.feature` | Placing an order, the Place Order button rule, status actions, delivery and cancellation |
+| `features/order-validation.feature` | API validation rules and their exact error messages |
+
+They are documentation, not a runnable suite: each scenario is tagged with its `TEST_PLAN.md` ID (for example `@UI-ORD-03`), and that ID names the Playwright or Vitest test that automates it. Scenarios tagged `@defect` describe the correct behaviour for a known defect (TEST_PLAN §5), so they would fail today. To run them, add [playwright-bdd](https://github.com/vitalets/playwright-bdd) and step definitions.
+
 ## Testing the API
 
 You can test the API using tools like:
