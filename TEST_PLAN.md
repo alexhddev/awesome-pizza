@@ -239,7 +239,7 @@ Status: items 1–7, 10 and 12 are confirmed by Playwright tests marked `test.fa
 - Run all tests: `npm run test:e2e`. Smoke only: `npx playwright test --grep @smoke`. Unit tests: `npm run test:unit` (Vitest, no server needed).
 - Reports: HTML report in `playwright-report/`, with traces on first retry.
 - Manual / exploratory API testing: the Bruno collection in `bruno/` (open the folder in Bruno, or run `npm run test:bruno` with the app running). It covers the API cases from §4.1–4.5 and records the §5 API defects as current behaviour.
-- CI (proposed): GitHub Actions on push/PR. Install Chromium, run the `@smoke` tests and then the full suite, and upload the report as an artifact.
+- CI (implemented): `.github/workflows/ci.yml` runs on pull requests and pushes to `main`. A strict type check and the unit tests run first, then one Playwright job per project (`api`, `chromium`, `mobile`) and the Bruno collection, in parallel. HTML reports and Bruno results are uploaded as artifacts.
 
 ## 7. Entry / exit criteria
 
@@ -253,7 +253,7 @@ Status: items 1–7, 10 and 12 are confirmed by Playwright tests marked `test.fa
 3. UI P1 tests: cart, place order, order management, E2E-01/02
 4. P2 tests: negative cases, mocked failures, theme, accessibility, mobile
 5. Security and defect-confirmation tests (§5)
-6. CI workflow
+6. CI workflow (done: `.github/workflows/ci.yml`)
 
 ---
 
@@ -357,4 +357,4 @@ pizza-app-playwright-tests/
 - `package.json` scripts: `test:api` (`--project=api`), `test:ui` (`--project=chromium --project=mobile`), `test:smoke` (`--grep @smoke`), `test:security` (`--grep @security`), `report` (`playwright show-report`).
 - Dev dependency: `@axe-core/playwright` (for accessibility).
 - Unit tests: `vitest.config.ts` includes only `tests/unit/**/*.test.ts`; run with `npm run test:unit`.
-- Later: `.github/workflows/playwright.yml` (see §6).
+- CI: `.github/workflows/ci.yml` (see §6). With `CI` set, the config uses 2 workers, 2 retries and `forbidOnly`, always starts a fresh server, and adds the `github` and `list` reporters.

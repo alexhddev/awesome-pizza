@@ -31,7 +31,7 @@ npm run report                              # open last HTML report
 - There is no build step, no linter and no `tsconfig.json`; Playwright and `tsx` transpile TypeScript directly. To type-check test files:
   `npx tsc --noEmit --strict --types node --target es2022 --module nodenext --moduleResolution nodenext --skipLibCheck --lib es2022,dom <files>`
 - Projects in `playwright.config.ts`: `api` runs `*.api.spec.ts`, `mobile` (Pixel 5) runs only `responsive.spec.ts`, and `chromium` runs everything else except `tests/unit/`, which belongs to Vitest (`vitest.config.ts`). Playwright's default pattern also matches `*.test.ts`, so keep that ignore if you move unit tests.
-- The README mentions `npm run dev` and `npm run build`; they do not exist.
+- CI: `.github/workflows/ci.yml` runs on PRs and pushes to `main`. Jobs: strict type check + `test:unit`, one Playwright job per project (`api`, `chromium`, `mobile`), and Bruno against an app started in the background. With `CI` set, `playwright.config.ts` uses 2 workers, 2 retries, `forbidOnly`, never reuses a server, and adds the `github` reporter. Keep the workflow's type-check command in step with the one above.
 
 ## App architecture
 

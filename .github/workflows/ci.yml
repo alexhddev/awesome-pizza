@@ -1,0 +1,119 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# A newer push to the same branch or PR cancels the run still in progress.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: 24
+
+jobs:
+  checks:
+    name: Type-check and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - run: npm ci
+
+      # There is no tsconfig.json, so the files are listed explicitly (same flags as CLAUDE.md).
+      - name: Type-check (strict)
+        run: >
+          npx tsc --noEmit --strict --types node --target es2022
+          --module nodenext --moduleResolution nodenext --skipLibCheck --lib es2022,dom
+          $(git ls-files 'api/*.ts' 'model/*.ts' 'tests/*.ts')
+          playwright.config.ts vitest.config.ts
+
+      - name: Unit tests (Vitest)
+        run: npm run test:unit
+
+  playwright:
+    name: Playwright (${{ matrix.project }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [api, chromium, mobile]
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - run: npm ci
+
+      # The api project only uses the request fixture; mobile emulates a Pixel 5 in Chromium.
+      - name: Install Chromium
+        if: matrix.project != 'api'
+        run: npx playwright install --with-deps chromium
+
+      # playwright.config.ts starts the app through webServer (never reused on CI).
+      - name: Run tests
+        run: npx playwright test --project=${{ matrix.project }}
+
+      - name: Upload HTML report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: playwright-report-${{ matrix.project }}
+          path: playwright-report/
+          retention-days: 14
+
+  bruno:
+    name: Bruno API collection
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - run: npm ci
+
+      # Bruno does not start the app itself. The background server keeps running for the next step.
+      - name: Start the app
+        run: |
+          npm start > server.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:3000/api/daily-menu > /dev/null && exit 0
+            sleep 1
+          done
+          echo "App did not start:"; cat server.log; exit 1
+
+      - name: Run the collection
+        # test:bruno runs inside bruno/, hence the ../ paths.
+        run: npm run test:bruno -- --reporter-junit ../bruno-results.xml --reporter-html ../bruno-report.html
+
+      - name: Upload results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: bruno-results
+          path: |
+            bruno-results.xml
+            bruno-report.html
+            server.log
+          retention-days: 14

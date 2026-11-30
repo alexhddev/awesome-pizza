@@ -31,6 +31,8 @@ Each step shows **what** was done, the **commands**, and **why** where it matter
 21. [Add Swagger UI API docs](#21-add-swagger-ui-api-docs)
 22. [Add a Bruno collection](#22-add-a-bruno-collection)
 23. [Add unit tests with Vitest](#23-add-unit-tests-with-vitest)
+24. [Write Gherkin scenarios](#24-write-gherkin-scenarios)
+25. [Set up CI with GitHub Actions](#25-set-up-ci-with-github-actions)
 
 ---
 
@@ -796,3 +798,147 @@ npx vitest             # watch mode while editing
 The unit tests found two new defects, now in TEST_PLAN §5:
 - **5.13:** a `null` order item makes the API answer 500 instead of 400.
 - **5.14:** two orders created in the same millisecond get the same id 1 time in 1000.
+
+---
+
+## 24. Write Gherkin scenarios
+
+Gherkin (`Given / When / Then`) describes behaviour in plain language, so product owners, managers or interviewers can read it without reading code. Here the scenarios are **documentation**: the Playwright and Vitest tests stay the automation.
+
+**1. Pick the right candidates.** Gherkin suits business rules that someone outside the team would recognise:
+- **Order lifecycle:** placing an order, then RECEIVED → DELIVERING → DELIVERED, or a cancel. It crosses the UI and the API, and the status rules fit a table.
+- **Order validation:** each invalid input and its exact error message, which is naturally data-driven.
+
+Poor fits: accessibility scans, responsive layout and XSS checks. They're technical, and Gherkin adds nothing there.
+
+**2. Write the feature files** in `features/`:
+
+| File | Scenarios | Covers |
+|---|---|---|
+| `order-lifecycle.feature` | 17 | Placing an order, the Place Order button rule, actions per status, delivery, cancel, unknown order, plus §5.3 |
+| `order-validation.feature` | 21 | Valid order, trimming, client can't set status or id, invalid inputs with their messages, plus §5.4, §5.12 and §5.13 |
+
+(Counts are after Scenario Outlines expand their Examples rows.)
+
+Guidelines used:
+- **Domain language, not UI mechanics:** "When I place the order", not "When I click #place-order-btn".
+- **Show the main Gherkin features:** a `Background`, plain `Scenario`s, and `Scenario Outline`s with `Examples` tables for the status-to-actions rule, the button truth table and the validation messages.
+- **Real wording:** copy messages from `tests/support/data/constants.ts`, for example "Order placed successfully! Order ID:".
+- **Traceability tags:** tag each scenario with its TEST_PLAN ID (`@UI-ORD-03`, `@API-CRT-05`). The same ID starts the title of the test that automates it, so `npx playwright test --grep UI-ORD-03` runs the matching test.
+- **Defects:** tag them `@defect @known-defect-5.3` and describe the *correct* behaviour, the same approach as `test.fail()`.
+- **Cell whitespace:** Gherkin trims table cells, so write values like "empty" or "only spaces" instead of leaving blanks.
+
+A typical outline:
+
+```gherkin
+@UI-MGT-05 @UI-MGT-07 @UI-MGT-08
+Scenario Outline: Available actions depend on the order status
+  Given an order with status "<status>"
+  When I look up the order
+  Then I see the actions "<actions>"
+
+  Examples:
+    | status     | actions                          |
+    | RECEIVED   | Mark as Delivering, Cancel Order |
+    | DELIVERING | Mark as Delivered                |
+    | DELIVERED  | none                             |
+    | CANCELED   | none                             |
+```
+
+**3. Check the syntax** with the official parser. Install it in a scratch folder so the project gains no dependency:
+
+```bash
+npm i @cucumber/gherkin @cucumber/messages   # in a scratch folder
+# parse each file and count the scenarios ("pickles") it compiles to
+```
+
+**4. Document them** in the README: what each file covers, and that they're documentation, not a runnable suite.
+
+**Making them runnable (optional):** add [playwright-bdd](https://github.com/vitalets/playwright-bdd), write step definitions that call the existing page objects and `ordersApi`, and let it generate Playwright tests from the `.feature` files. Only worth it if non-developers will actually read or write the scenarios. Otherwise it's a second layer to maintain.
+
+---
+
+## 25. Set up CI with GitHub Actions
+
+One workflow, `.github/workflows/ci.yml`, runs every layer on each **pull request to `main`** and each **push to `main`** (plus a manual **Run workflow** button).
+
+**Jobs** (they run in parallel):
+
+| Job | What it does | Artifacts |
+|---|---|---|
+| `checks` | `npm ci` → strict type check → `npm run test:unit` | — |
+| `playwright` | A matrix with one job per project (`api`, `chromium`, `mobile`). Installs Chromium (skipped for `api`), then `npx playwright test --project=<name>` | `playwright-report-<project>` |
+| `bruno` | Starts the app in the background, waits until `/api/daily-menu` answers, runs `npm run test:bruno` with JUnit and HTML reporters | `bruno-results` |
+
+**1. Create the workflow.** The key parts:
+
+```yaml
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:                       # a newer push cancels the run in progress
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  playwright:
+    strategy:
+      fail-fast: false             # one failing project doesn't cancel the others
+      matrix:
+        project: [api, chromium, mobile]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - if: matrix.project != 'api'
+        run: npx playwright install --with-deps chromium
+      - run: npx playwright test --project=${{ matrix.project }}
+      - if: ${{ !cancelled() }}    # upload the report even when tests fail
+        uses: actions/upload-artifact@v6
+        with:
+          name: playwright-report-${{ matrix.project }}
+          path: playwright-report/
+```
+
+Notes:
+- **Type check:** there's no `tsconfig.json`, so the job passes the files from `git ls-files 'api/*.ts' 'model/*.ts' 'tests/*.ts'` to the same `tsc` command as step 17.2.
+- **The app:** Playwright starts it itself through `webServer` (on CI it never reuses one). Bruno doesn't, so that job runs `npm start > server.log 2>&1 &` and polls with `curl` before running the collection. A process started in the background keeps running into the next step.
+- **Bruno paths:** `test:bruno` runs inside `bruno/`, so report paths are relative to it: `--reporter-junit ../bruno-results.xml --reporter-html ../bruno-report.html`.
+- **Action versions:** use the current major versions (`v6` here). Older majors run on a Node version GitHub is retiring.
+
+**2. Make the Playwright config CI-aware** (`playwright.config.ts`):
+
+```ts
+forbidOnly: !!process.env.CI,
+retries: process.env.CI ? 2 : 0,
+/* Tests create their own orders, so they can share a server; 2 workers suit GitHub's hosted runners. */
+workers: process.env.CI ? 2 : undefined,
+reporter: process.env.CI
+  ? [['github'], ['list'], ['html', { open: 'never' }]]
+  : 'html',
+```
+
+The `github` reporter turns failures into annotations on the pull request's changed files.
+
+**3. Ignore the CI outputs** in `.gitignore`: `/bruno-results.xml`, `/bruno-report.html`, `/server.log`.
+
+**4. Rehearse locally before pushing.** `CI=true` switches on the CI settings, and `PORT` avoids clashing with a dev server:
+
+```bash
+CI=true PORT=3456 npx playwright test     # 118 passed, with 2 workers and the github reporter
+npm ci --dry-run                          # the lockfile matches package.json
+```
+
+**5. Push and check.** Open a pull request: the **Checks** tab shows five jobs (`checks`, three `playwright` jobs, `bruno`). Download a report from the run's **Artifacts** section and open `index.html`.
+
+**6. Optional:**
+- Add a status badge to the README: `![CI](https://github.com/<your-user>/<repo>/actions/workflows/ci.yml/badge.svg)`.
+- To make the checks block merging, add them as **required status checks** in a branch protection rule for `main` (**Settings → Branches**).

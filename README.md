@@ -1,289 +1,190 @@
 # Pizza App Playwright Tests
 
+[![CI](https://github.com/ViktorVakareev/pizza-app-playwright-tests/actions/workflows/ci.yml/badge.svg)](https://github.com/ViktorVakareev/pizza-app-playwright-tests/actions/workflows/ci.yml)
+
 Playwright + TypeScript test suite for a small Express/vanilla JS pizza-ordering app: UI, API, E2E, accessibility (axe), mobile and security tests built from a written test plan, plus Vitest unit tests, a Bruno API collection and Swagger docs. Known app defects are documented as expected-failure tests.
 
 **Topics:** `playwright` · `typescript` · `test-automation` · `e2e-testing` · `api-testing` · `vitest` · `unit-testing` · `bruno` · `swagger` · `openapi` · `accessibility-testing` · `axe-core` · `page-object-model` · `express` · `nodejs` · `qa` · `test-plan` · `security-testing` · `claude-code`
 
-## The App
+## Contents
 
-A RESTful API for managing daily menu and pizza orders built with Express.js and TypeScript.
+- [Test layers](#test-layers)
+- [Project structure](#project-structure)
+- [Setup](#setup)
+- [Running the tests](#running-the-tests)
+- [Continuous integration](#continuous-integration)
+- [Conventions](#conventions)
+- [Known defects](#known-defects)
+- [Editor and AI tooling](#editor-and-ai-tooling)
+- [The app under test](#the-app-under-test)
+- [Further reading](#further-reading)
 
-## Features
+## Test layers
 
-- **Daily Menu API**: Get the current pizza menu
-- **Orders API**: Full CRUD operations for pizza orders
-- **In-memory Database**: Fast development and testing
-- **TypeScript**: Type-safe development
-- **CORS Support**: Ready for frontend integration
+The fastest checks run first; each layer covers what the one below it can't.
 
-## Getting Started
+| Layer | Tool | Location | Tests | What it covers |
+|---|---|---|---|---|
+| Unit | Vitest | `tests/unit/` | 33 | `api/database.ts` and `api/validation.ts` called directly: id format, lookups, updates, every validation rule and message. No server or browser. |
+| API | Playwright `request` | `tests/api/*.api.spec.ts` | 57 | Every endpoint over HTTP: status codes, the `{ success, data, error, message }` envelope, validation, auth, and that `swagger.json` lists exactly the implemented routes. |
+| UI | Playwright + Chromium | `tests/ui/` | 41 | Menu, cart, placing orders, order management, theme, toasts, and mocked API and asset failures. Includes 3 accessibility scans with axe-core. |
+| End-to-end | Playwright | `tests/e2e/` | 3 | Whole journeys that cross the UI and the API (place → deliver → look up). |
+| Mobile | Playwright, Pixel 5 | `tests/ui/responsive.spec.ts` | 1 | No horizontal scroll, and ordering still works on a phone screen. |
+| Security and defects | Playwright | `tests/security/` | 14 | Stored XSS, forged tokens, status rules, input validation; known defects run as `test.fail()`. |
+| Smoke | Playwright | `@smoke` tag | 13 | A fast health check across the layers above (`npm run test:smoke`). |
+| API collection | Bruno | `bruno/` | 44 requests, 83 tests | The API as plain-text requests for manual and scripted runs; `Known Defects` asserts today's buggy behaviour. |
+| API docs | OpenAPI + Swagger UI | `swagger.json` | — | Interactive docs at `/api-docs`, checked against the real routes by the API tests. |
+| Specification | Gherkin | `features/` | 38 scenarios | Business rules in plain language, each tagged with the test-plan ID of the test that automates it. Documentation, not a runnable suite. |
+| CI | GitHub Actions | `.github/workflows/ci.yml` | — | Runs the type check, unit, Playwright and Bruno layers on every pull request and push to `main`. |
 
-### Prerequisites
+Playwright totals: 118 tests in three projects, `api` (57), `chromium` (60) and `mobile` (1).
 
-- Node.js (v16 or higher)
-- npm or yarn
+## Project structure
 
-### Installation
-
-1. Clone the repository
-2. Install dependencies:
-```bash
-npm install
+```
+├── api/                     # The app: Express server, in-memory data, validation
+├── model/Model.ts           # Order and menu types (shared with the tests)
+├── ui/                      # Vanilla JS front end + Swagger UI page
+├── swagger.json             # OpenAPI 3.0 spec served at /api-docs
+├── tests/
+│   ├── unit/                # Vitest (*.test.ts)
+│   ├── api/                 # Playwright API tests (*.api.spec.ts)
+│   ├── ui/                  # Playwright UI tests, one file per area
+│   ├── e2e/                 # Cross-layer journeys
+│   ├── security/            # XSS and business-rule / defect checks
+│   ├── smoke.spec.ts
+│   └── support/             # Fixtures, page objects, API client, test data
+├── bruno/                   # Bruno API collection
+├── features/                # Gherkin scenarios
+├── .github/workflows/ci.yml # CI pipeline
+├── playwright.config.ts     # Projects: api, chromium, mobile
+├── vitest.config.ts         # Unit tests only (tests/unit/)
+├── TEST_PLAN.md             # Test cases, IDs, defects, file plan
+├── CLAUDE.md                # Commands, architecture and coding standards
+└── create-from-scratch.md   # Step-by-step guide to building this repo
 ```
 
-3. Start the development server:
-```bash
-npm run dev
-```
+## Setup
 
-The server will start on `http://localhost:3000`
-
-### Scripts
-
-- `npm run dev` - Start development server with hot reload
-- `npm start` - Start production server
-- `npm run build` - Build TypeScript to JavaScript
-- `npm run test:unit` - Run the Vitest unit tests (no server needed)
-
-## API Endpoints
-
-### Daily Menu
-
-#### GET /api/daily-menu
-Returns the current daily pizza menu.
-
-**Response:**
-```json
-{
-  "success": true,
-  "data": [
-    {
-      "name": "Margherita Pizza",
-      "description": "Classic pizza with fresh tomatoes, mozzarella cheese, and basil",
-      "imageUrl": "https://example.com/margherita.jpg"
-    }
-  ],
-  "message": "Daily menu retrieved successfully"
-}
-```
-
-### Orders
-
-#### GET /api/orders/:id
-Get a specific order by ID.
-
-**Parameters:**
-- `id` (string) - Order ID
-
-**Response:**
-```json
-{
-  "success": true,
-  "data": {
-    "id": "order-001",
-    "name": "John Doe",
-    "status": "RECEIVED",
-    "contents": [
-      {
-        "name": "Margherita Pizza",
-        "quantity": 2
-      }
-    ]
-  },
-  "message": "Order retrieved successfully"
-}
-```
-
-#### POST /api/orders
-Create a new order.
-
-**Body:**
-```json
-{
-  "name": "Customer Name",
-  "contents": [
-    {
-      "name": "Pizza Name",
-      "quantity": 2
-    }
-  ]
-}
-```
-
-**Response:**
-```json
-{
-  "success": true,
-  "data": {
-    "id": "order-1698123456789-123",
-    "name": "Customer Name",
-    "status": "RECEIVED",
-    "contents": [
-      {
-        "name": "Pizza Name",
-        "quantity": 2
-      }
-    ]
-  },
-  "message": "Order created successfully"
-}
-```
-
-#### PUT /api/orders/:id
-Update an existing order.
-
-**Parameters:**
-- `id` (string) - Order ID
-
-**Body (all fields optional):**
-```json
-{
-  "name": "Updated Customer Name",
-  "status": "DELIVERING",
-  "contents": [
-    {
-      "name": "Updated Pizza Name",
-      "quantity": 3
-    }
-  ]
-}
-```
-
-**Response:**
-```json
-{
-  "success": true,
-  "data": {
-    "id": "order-001",
-    "name": "Updated Customer Name",
-    "status": "DELIVERING",
-    "contents": [
-      {
-        "name": "Updated Pizza Name",
-        "quantity": 3
-      }
-    ]
-  },
-  "message": "Order updated successfully"
-}
-```
-
-## Data Models
-
-### Menu Entry
-```typescript
-type menu_entry = {
-    name: string,
-    description: string,
-    imageUrl: string
-}
-```
-
-### Order
-```typescript
-type order = {
-    id: string,
-    name: string,
-    status: 'RECEIVED' | 'DELIVERING' | 'DELIVERED' | 'CANCELED'
-    contents: {
-        name: string,
-        quantity: number
-    }[]
-}
-```
-
-## Order Status
-
-Orders have four possible statuses:
-- `RECEIVED` - Order has been received and is being prepared
-- `DELIVERING` - Order is out for delivery
-- `DELIVERED` - Order has been successfully delivered
-- `CANCELED` - Order has been canceled
-
-## Error Handling
-
-All endpoints return standardized error responses:
-
-```json
-{
-  "success": false,
-  "error": "Error type",
-  "message": "Detailed error message"
-}
-```
-
-Common HTTP status codes:
-- `200` - Success
-- `201` - Created (for POST requests)
-- `400` - Bad Request (validation errors)
-- `404` - Not Found
-- `500` - Internal Server Error
-
-## Development
-
-The API uses an in-memory database for simplicity. Data will be reset when the server restarts. For production use, consider integrating with a persistent database like PostgreSQL or MongoDB.
-
-## Unit Tests
-
-Unit tests for the server-side helpers use [Vitest](https://vitest.dev/). They import the modules directly, so they need no running server or browser and finish in a second or two.
+**Prerequisites:** Node.js 20 or newer (CI uses Node 24) and Git. There is no build step: `tsx`, Playwright and Vitest run the TypeScript directly.
 
 ```bash
-npm install          # installs vitest (a dev dependency)
-npm run test:unit    # run once
-npx vitest           # watch mode
+git clone https://github.com/ViktorVakareev/pizza-app-playwright-tests.git
+cd pizza-app-playwright-tests
+npm install                          # app, Playwright, Vitest, axe-core and the Bruno CLI
+npx playwright install chromium      # the only browser the suite uses
+npm start                            # optional: app on http://localhost:3000, docs on /api-docs
 ```
 
-| File | What it tests |
+You don't need to start the app before running Playwright: `playwright.config.ts` starts it through `webServer`. Locally it **reuses a server that's already running on port 3000**, so restart `npm start` after changing `api/` code, or test on another port with `PORT=3456`.
+
+## Running the tests
+
+| Command | Runs |
 |---|---|
-| `tests/unit/database.test.ts` | `api/database.ts`: order id format, lookup, merge-only updates, adding orders |
-| `tests/unit/validation.test.ts` | `api/validation.ts`: every POST and PUT body rule and its error message |
+| `npm run test:unit` | Vitest unit tests (`npx vitest` for watch mode) |
+| `npm run test:e2e` | All Playwright tests, all three projects |
+| `npm run test:api` | Playwright `api` project only (no browser) |
+| `npm run test:ui` | Playwright `chromium` + `mobile` projects |
+| `npm run test:smoke` | Tests tagged `@smoke` |
+| `npm run test:security` | Tests tagged `@security` |
+| `npm run test:bruno` | Bruno collection (start the app first with `npm start`) |
+| `npx playwright test --grep UI-MENU-03` | One case, by its `TEST_PLAN.md` ID |
+| `npx playwright test --ui` | Playwright's interactive UI mode |
+| `PORT=3456 npx playwright test` | Against a fresh server on another port |
+| `npm run report` | Open the last Playwright HTML report |
 
-- Configuration is in `vitest.config.ts`, which only picks up `tests/unit/**/*.test.ts`. Playwright ignores that folder.
-- Order validation lives in `api/validation.ts` (`validateNewOrder`, `validateOrderUpdate`); the route handlers in `api/server.ts` call it and turn a failure into a 400.
-- Tests named `§5.x` cover known defects from `TEST_PLAN.md` and are marked `it.fails()`. They pass while the bug exists; once it's fixed, Vitest reports them as failing, so remove `.fails`.
-
-The Playwright end-to-end, UI and API suites, and the Bruno collection, are described in `CLAUDE.md` and `TEST_PLAN.md`.
-
-## Gherkin Scenarios
-
-`features/` describes the main business rules in Gherkin, for readers who don't read code:
-
-| File | Covers |
-|---|---|
-| `features/order-lifecycle.feature` | Placing an order, the Place Order button rule, status actions, delivery and cancellation |
-| `features/order-validation.feature` | API validation rules and their exact error messages |
-
-They are documentation, not a runnable suite: each scenario is tagged with its `TEST_PLAN.md` ID (for example `@UI-ORD-03`), and that ID names the Playwright or Vitest test that automates it. Scenarios tagged `@defect` describe the correct behaviour for a known defect (TEST_PLAN §5), so they would fail today. To run them, add [playwright-bdd](https://github.com/vitalets/playwright-bdd) and step definitions.
-
-## Testing the API
-
-You can test the API using tools like:
-- Postman
-- curl
-- Thunder Client (VS Code extension)
-- Any HTTP client
-
-Example curl commands:
+**Type check** (there is no `tsconfig.json`, so list the files):
 
 ```bash
-# Get daily menu
+npx tsc --noEmit --strict --types node --target es2022 --module nodenext --moduleResolution nodenext --skipLibCheck --lib es2022,dom <files>
+```
+
+## Continuous integration
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every **pull request to `main`**, every **push to `main`**, and on demand (**Run workflow** in the Actions tab). A newer push to the same branch cancels the run already in progress.
+
+| Job | Steps | Artifacts |
+|---|---|---|
+| Type-check and unit tests | `npm ci` → strict `tsc` over `api/`, `model/` and `tests/` → `npm run test:unit` | — |
+| Playwright (`api`, `chromium`, `mobile`) | One parallel job per project: install Chromium (skipped for `api`) → `npx playwright test --project=<name>` | `playwright-report-<project>` (HTML report with traces) |
+| Bruno API collection | Start the app in the background → wait for `/api/daily-menu` → `npm run test:bruno` | `bruno-results` (JUnit XML, HTML report, server log) |
+
+What changes when `CI` is set (in `playwright.config.ts`):
+- `forbidOnly`: a stray `test.only` fails the run.
+- `retries: 2`, with a trace recorded on the first retry.
+- `workers: 2`. Tests create their own orders, so they can share one server.
+- The app is always started fresh; a running server is never reused.
+- Reporters: `github` (failures appear as annotations on the PR), `list` (readable logs) and `html` (uploaded as an artifact).
+
+To see a report, open the run in the **Actions** tab, download the artifact and open `index.html` (or run `npx playwright show-report <folder>`). Artifacts are kept for 14 days. To make the checks block merging, add them as required status checks in a branch protection rule for `main`.
+
+## Conventions
+
+- **Test plan first:** every test title starts with its ID from [TEST_PLAN.md](TEST_PLAN.md) (`UI-ORD-03`, `API-CRT-05`, `UNIT-VAL-01`), so `--grep <ID>` runs one case.
+- **Fixtures and page objects:** specs import `test`/`expect` from `tests/support/fixtures.ts`, which provides the page objects (`menu`, `orderForm`, `orderMgmt`, `header`) and a typed REST client (`ordersApi`).
+- **Isolation:** the app's data is in memory and shared, so each test creates its own order through the API and never changes the seeded orders.
+- **Known defects** are tests of the *correct* behaviour marked `test.fail()` (Playwright) or `it.fails()` (Vitest). They pass while the bug exists and flag it as soon as it's fixed. Bruno, which has no expected-failure mode, asserts the current behaviour instead.
+- **No fixed sleeps:** web-first assertions, `page.route` for failures, and the Playwright clock for timers.
+
+The full coding standards are in [CLAUDE.md](CLAUDE.md).
+
+## Known defects
+
+The suite documents 14 suspected or confirmed issues in [TEST_PLAN.md §5](TEST_PLAN.md#5-risks--suspected-defects-to-confirm), among them:
+
+- Stored XSS: order fields are rendered with `innerHTML`.
+- A forged, unsigned admin token is accepted.
+- No status transition rules (a DELIVERED order can go back to RECEIVED).
+- Item names aren't checked against the menu; quantities can be fractional or huge.
+- A request without a JSON body, a `null` order item, or a `null` token causes a 500.
+- Order ids can collide when two orders are created in the same millisecond.
+- Low heading contrast in the light theme, and keyboard focus lost after re-render.
+
+## Editor and AI tooling
+
+- **VS Code:** the Playwright extension (`ms-playwright.playwright`) and the Vitest extension (`vitest.explorer`) show both suites in the Testing view. The Playwright extension enables only the first project (`api`) by default: tick `chromium` and `mobile` under **Playwright → Projects** to see the UI tests.
+- **Claude Code:** [CLAUDE.md](CLAUDE.md) gives the agent the commands, architecture and coding standards. `.claude/skills/playwright-cli/` is the Playwright CLI skill, which lets the agent drive a browser from the command line. `npx playwright init-agents --loop=claude` adds the Playwright planner, generator and healer agents (see the guide).
+
+## The app under test
+
+A small pizza-ordering app: an Express API (`api/server.ts`) that also serves a vanilla JS front end from `ui/`, with data kept in memory (5 menu items, seeded orders `order-001` to `order-003`). Data resets when the server restarts.
+
+Every response has the shape `{ success, data?, error?, message }`. Full request and response details, with examples, are in the Swagger UI at http://localhost:3000/api-docs.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/daily-menu` | The 5 menu items |
+| POST | `/api/orders` | Create an order: `{ "sender": "...", "contents": [{ "name": "...", "quantity": 1 }] }`. Status starts as `RECEIVED`. |
+| GET | `/api/orders/:id` | One order |
+| PUT | `/api/orders/:id` | Update `sender`, `status` and/or `contents` (all optional) |
+| GET | `/api/protected` | Demo auth: needs the exact hardcoded bearer token |
+| GET | `/api/admin` | Demo auth: base64-decodes the bearer token and checks `role: "admin"` |
+
+Order statuses: `RECEIVED` → `DELIVERING` → `DELIVERED`, or `RECEIVED` → `CANCELED`. Validation errors answer `400` with `error: "Bad request"` and a specific `message`; an unknown id answers `404`.
+
+```bash
+# Get the menu
 curl http://localhost:3000/api/daily-menu
 
-# Get order by ID
-curl http://localhost:3000/api/orders/order-001
-
-# Create new order
+# Create an order (note the field is "sender", not "name")
 curl -X POST http://localhost:3000/api/orders \
   -H "Content-Type: application/json" \
-  -d '{
-    "name": "Test Customer",
-    "contents": [
-      {"name": "Margherita Pizza", "quantity": 1}
-    ]
-  }'
+  -d '{"sender": "Test Customer", "contents": [{"name": "Margherita Pizza", "quantity": 1}]}'
 
-# Update order status
-curl -X PUT http://localhost:3000/api/orders/order-001 \
+# Move your order to DELIVERING (use the id returned above)
+curl -X PUT http://localhost:3000/api/orders/<order-id> \
   -H "Content-Type: application/json" \
   -d '{"status": "DELIVERING"}'
 ```
+
+`requests.http` has ready-made requests, including the demo tokens.
+
+## Further reading
+
+| Document | For |
+|---|---|
+| [TEST_PLAN.md](TEST_PLAN.md) | All test cases with IDs and priorities, the defects, and the file plan |
+| [CLAUDE.md](CLAUDE.md) | Commands, architecture notes and coding standards |
+| [create-from-scratch.md](create-from-scratch.md) | How this repo was built, step by step, from `npm init playwright` to CI |
+| [features/](features/) | Gherkin scenarios for presentations and non-technical readers |

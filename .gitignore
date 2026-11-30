@@ -8,3 +8,8 @@ node_modules
 /playwright/.auth/
 # Playwright CLI output (may contain credentials)
 .playwright-cli/
+
+# CI outputs (Bruno reports, app log)
+/bruno-results.xml
+/bruno-report.html
+/server.log
